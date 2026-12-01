@@ -112,10 +112,59 @@ contract TemporalContainerRegistry {
     error ContainerAlreadyExists(bytes32 containerId);
     error ContainerNotFound(bytes32 containerId);
     error ContainerLimitReached(uint256 max);
+    /// The caller-supplied digest is not sha256(abi.encode(payload, previousHash)).
+    error ContainerHashMismatch(bytes32 expected, bytes32 provided);
+
+    /// @notice Photon factor 4/9 scaled by 1e9. Math.round((4/9)*1e9) in JS is 444444444.
+    uint256 public constant PHOTON_FACTOR_SCALED = 444444444;
+
+    /// containerHash => that container's previousContainerHash.
+    /// Populated for every container this bytecode stores. A container written by
+    /// the previous bytecode lives on that deployment; its JSON digest is not a
+    /// chained commitment and is checked off-chain by `legacyContainerHash`.
+    mapping(bytes32 => bytes32) private _previousOfHash;
 
     // ---------- write ----------
 
-    /// @notice Store a new temporal container, chain-linked to the previous one
+    /// @notice sha256(abi.encode(proposal, time, 7D score, gematria, moral, fusion,
+    /// photon factor, previous hash)). The previous hash is inside the preimage,
+    /// so editing any earlier record changes every digest from there to the tip.
+    function computeContainerHash(
+        bytes32 proposalHash,
+        uint256 timestamp,
+        uint256 resonance7D,
+        uint256 gematria,
+        uint256 moral,
+        uint256 fusion,
+        bytes32 previousContainerHash
+    ) public pure returns (bytes32) {
+        return sha256(abi.encode(
+            proposalHash,
+            timestamp,
+            resonance7D,
+            gematria,
+            moral,
+            fusion,
+            PHOTON_FACTOR_SCALED,
+            previousContainerHash
+        ));
+    }
+
+    function _storedDigest(TemporalContainer storage c) internal view returns (bytes32) {
+        return computeContainerHash(
+            c.proposalHash,
+            c.timestamp,
+            c.resonanceProfile.fullBox7DComposite,
+            c.resonanceProfile.gematriaResonance,
+            c.moralOverlay.trinitariumMoralScore,
+            c.moralOverlay.trinitariumGematriaFusion,
+            c.previousContainerHash
+        );
+    }
+
+    /// @notice Store a new temporal container, chain-linked to the previous one.
+    /// `_containerHash` must be `computeContainerHash` of the payload with
+    /// `previousContainerHash = latestContainerHash`.
     function storeContainer(
         bytes32           _containerId,
         uint256           _timestamp,
@@ -131,6 +180,18 @@ contract TemporalContainerRegistry {
         if (_exists[_containerId]) revert ContainerAlreadyExists(_containerId);
         if (_allContainerIds.length >= MAX_CONTAINERS) revert ContainerLimitReached(MAX_CONTAINERS);
 
+        bytes32 previous = latestContainerHash;
+        bytes32 recomputed = computeContainerHash(
+            _proposalHash,
+            _timestamp,
+            _resonanceProfile.fullBox7DComposite,
+            _resonanceProfile.gematriaResonance,
+            _moralOverlay.trinitariumMoralScore,
+            _moralOverlay.trinitariumGematriaFusion,
+            previous
+        );
+        if (_containerHash != recomputed) revert ContainerHashMismatch(recomputed, _containerHash);
+
         _containers[_containerId] = TemporalContainer({
             containerId:            _containerId,
             timestamp:             _timestamp,
@@ -140,8 +201,8 @@ contract TemporalContainerRegistry {
             moralOverlay:          _moralOverlay,
             photonOverlay:         _photonOverlay,
             hammerReason:          _hammerReason,
-            previousContainerHash: latestContainerHash,
-            containerHash:         _containerHash,
+            previousContainerHash: previous,
+            containerHash:         recomputed,
             source:                _source,
             creator:               msg.sender,
             blockNumber:           block.number
@@ -149,7 +210,8 @@ contract TemporalContainerRegistry {
 
         _exists[_containerId] = true;
         _allContainerIds.push(_containerId);
-        latestContainerHash = _containerHash;
+        _previousOfHash[recomputed] = previous;
+        latestContainerHash = recomputed;
 
         emit ContainerStored(
             _containerId,
@@ -184,13 +246,15 @@ contract TemporalContainerRegistry {
         return _containers[_containerId].previousContainerHash;
     }
 
-    /// @notice Verify a container's integrity hash
+    /// @notice Recompute the chained digest from the stored payload and compare
+    /// it to `_expectedHash`. The stored `containerHash` is not the authority:
+    /// a matching stored value still fails if it is not the digest of the payload.
     function verifyContainer(bytes32 _containerId, bytes32 _expectedHash)
         external
         returns (bool)
     {
         if (!_exists[_containerId]) revert ContainerNotFound(_containerId);
-        bool valid = _containers[_containerId].containerHash == _expectedHash;
+        bool valid = _storedDigest(_containers[_containerId]) == _expectedHash;
         emit ContainerVerified(_containerId, valid);
         return valid;
     }
@@ -237,6 +301,7 @@ contract TemporalContainerRegistry {
         for (uint256 i = 0; i < _count; i++) {
             ancestors[i] = current;
             if (current == bytes32(0)) break;
+            current = _previousOfHash[current];
         }
     }
 }

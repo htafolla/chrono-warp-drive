@@ -1,7 +1,24 @@
 import { createHash } from 'crypto'
 import type { EnhancedGovernanceDecision } from './dynamoSolarGovernance.js'
 import type { StructuredDerivativeProposal } from './structuredProposal.js'
-import { PHOTON_FACTOR } from './tlmConstants.js'
+import {
+  ZERO_CONTAINER_HASH,
+  chainedContainerHash,
+  commitmentFromScores,
+  legacyContainerHash,
+  type ContainerCommitment,
+  type ContainerHashScheme,
+} from './containerDigest.js'
+
+export {
+  PHOTON_FACTOR_SCALED,
+  ZERO_CONTAINER_HASH,
+  chainedContainerHash,
+  commitmentFromScores,
+  legacyContainerHash,
+  type ContainerCommitment,
+  type ContainerHashScheme,
+} from './containerDigest.js'
 
 export interface ContainerSolarSnapshot {
   timestamp: number
@@ -60,6 +77,99 @@ const SCALE_1E18 = 1e18
 const XRAY_SCALE = 1e9
 const KP_SCALE = 1e2
 const PHOTON_SCALE = 1e9
+
+/** Recompute the digest so it commits to `chainHead`, the registry's latest hash. */
+export function relinkContainerToChainHead(container: ContainerVortex, chainHead: string): ContainerVortex {
+  const head = chainHead || ZERO_CONTAINER_HASH
+  const containerHash = chainedContainerHash(commitmentFromScores({
+    proposalHash: container.proposalHash,
+    timestamp: container.timestamp,
+    resonance7D: container.resonanceProfile.fullBox7DComposite,
+    gematria: container.resonanceProfile.gematriaResonance,
+    moral: container.moralOverlay.trinitariumMoralScore,
+    fusion: container.moralOverlay.trinitariumGematriaFusion,
+    previousContainerHash: head,
+  }))
+  if (
+    container.previousContainerHash.toLowerCase() === head.toLowerCase() &&
+    container.containerHash.toLowerCase() === containerHash.toLowerCase()
+  ) {
+    return container
+  }
+  return { ...container, previousContainerHash: head, containerHash }
+}
+
+export function commitmentFromContainer(container: ContainerVortex): ContainerCommitment {
+  return commitmentFromScores({
+    proposalHash: container.proposalHash,
+    timestamp: container.timestamp,
+    resonance7D: container.resonanceProfile.fullBox7DComposite,
+    gematria: container.resonanceProfile.gematriaResonance,
+    moral: container.moralOverlay.trinitariumMoralScore,
+    fusion: container.moralOverlay.trinitariumGematriaFusion,
+    previousContainerHash: container.previousContainerHash,
+  })
+}
+
+/**
+ * Recompute the digest from the payload. A chained record matches
+ * `chainedContainerHash`. A container stored before the link was committed
+ * matches `legacyContainerHash` and is reported as `legacy`.
+ */
+export function verifyContainerRecord(container: ContainerVortex): {
+  valid: boolean
+  scheme: ContainerHashScheme | 'none'
+} {
+  let chained = ''
+  try {
+    chained = chainedContainerHash(commitmentFromContainer(container))
+  } catch {
+    chained = ''
+  }
+  if (chained && chained.toLowerCase() === container.containerHash.toLowerCase()) {
+    return { valid: true, scheme: 'chained' }
+  }
+  const legacy = legacyContainerHash({
+    proposalHash: container.proposalHash,
+    timestamp: container.timestamp,
+    resonance7D: container.resonanceProfile.fullBox7DComposite,
+    gematria: container.resonanceProfile.gematriaResonance,
+    moral: container.moralOverlay.trinitariumMoralScore,
+    fusion: container.moralOverlay.trinitariumGematriaFusion,
+  })
+  if (legacy.toLowerCase() === container.containerHash.toLowerCase()) {
+    return { valid: true, scheme: 'legacy' }
+  }
+  return { valid: false, scheme: 'none' }
+}
+
+/**
+ * Walk `previousContainerHash` through `records`, keyed by `containerHash`.
+ * Slot 0 is the parent digest. A zero digest, or a digest with no record,
+ * ends the walk; the remaining slots are the zero digest. This is the
+ * off-chain form of `getAncestors`.
+ */
+export function getAncestorHashes(
+  records: readonly ContainerVortex[],
+  containerHash: string,
+  count: number,
+): string[] {
+  const byHash = new Map(records.map(record => [record.containerHash.toLowerCase(), record]))
+  const start = byHash.get(containerHash.toLowerCase())
+  if (!start || count <= 0) return []
+  const out: string[] = []
+  let current = start.previousContainerHash
+  for (let i = 0; i < count; i++) {
+    out.push(current)
+    const normalized = current.toLowerCase()
+    if (normalized === ZERO_CONTAINER_HASH || !byHash.has(normalized)) {
+      for (let j = i + 1; j < count; j++) out.push(ZERO_CONTAINER_HASH)
+      break
+    }
+    current = byHash.get(normalized)!.previousContainerHash
+  }
+  return out
+}
 
 function scaleToUint256(value: number): bigint {
   return BigInt(Math.round(value * SCALE_1E18))
@@ -138,17 +248,16 @@ export function governanceToContainer(
     .update(proposalHash + timestamp.toString())
     .digest('hex')
 
-  const containerHash = '0x' + createHash('sha256')
-    .update(JSON.stringify({
-      proposalHash,
-      timestamp,
-      resonance7D: resonanceProfile.fullBox7DComposite,
-      gematria: resonanceProfile.gematriaResonance,
-      moral: moralOverlay.trinitariumMoralScore,
-      fusion: moralOverlay.trinitariumGematriaFusion,
-      photonFactor: PHOTON_FACTOR,
-    }))
-    .digest('hex')
+  const previousContainerHash = previousHash ?? ZERO_CONTAINER_HASH
+  const containerHash = chainedContainerHash(commitmentFromScores({
+    proposalHash,
+    timestamp,
+    resonance7D: resonanceProfile.fullBox7DComposite,
+    gematria: resonanceProfile.gematriaResonance,
+    moral: moralOverlay.trinitariumMoralScore,
+    fusion: moralOverlay.trinitariumGematriaFusion,
+    previousContainerHash,
+  }))
 
   return {
     containerId,
@@ -159,7 +268,7 @@ export function governanceToContainer(
     moralOverlay,
     hammerReason: decision.hammerReason ?? '',
     vortexMessage: decision.vortexMessage,
-    previousContainerHash: previousHash ?? '0x' + '0'.repeat(64),
+    previousContainerHash,
     containerHash,
     source,
     photonFactorApplied: true,

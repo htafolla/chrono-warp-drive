@@ -123,7 +123,7 @@ describe('container origin tags', () => {
     expect(JSON.stringify(container)).toBe(before.redisListPayload)
     expect(containerToContractParams(container)).toEqual(paramsBefore)
     expect(JSON.stringify(container)).not.toContain('"origin"')
-    expect(seedRouteSource).toContain("containerOriginHashField(c.containerId, 'seed', SEED_ROUTE_SOURCE)")
+    expect(seedRouteSource).toContain("containerOriginHashField(saved.containerId, 'seed', SEED_ROUTE_SOURCE)")
   })
 
   it('real path sets origin=real without a seedSource and without changing scores or the on-chain payload', async () => {
@@ -146,7 +146,7 @@ describe('container origin tags', () => {
     expect(containerToContractParams(container)).toEqual(paramsBefore)
     expect(JSON.stringify(container)).toBe(before.redisListPayload)
     expect(seedRouteSource).toContain("containerOriginHashField(container.containerId, 'real')")
-    expect(ambientSource).toContain("containerOriginHashField(container.containerId, 'real')")
+    expect(ambientSource).toContain("containerOriginHashField(stored.container.containerId, 'real')")
   })
 })
 

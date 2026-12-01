@@ -21,6 +21,10 @@ const FORBIDDEN = new RegExp(
     '|' + '1\\.' + '618' +
   ')(?![0-9])',
 )
+// The reconciliation note quotes the Codex. It is allowed to repeat those spellings.
+const QUOTED_FROM_CODEX = new Set([
+  'lean/RECONCILIATION.md',
+])
 // Only the versioned Codex files that still quote the old decimal as historical text.
 const HISTORICAL_CODEX = new Set([
   'docs/blurrn-codex/Blurrn-Quantum-Codex-v4.5-Full-Spectrum.md',
@@ -95,7 +99,7 @@ describe('PHI source', () => {
     expect(scannedCodex).toHaveLength(3)
     const hits = sourceFiles(root)
       .map((file) => relative(root, file))
-      .filter((file) => !HISTORICAL_CODEX.has(file))
+      .filter((file) => !HISTORICAL_CODEX.has(file) && !QUOTED_FROM_CODEX.has(file))
       .filter((file) => FORBIDDEN.test(readFileSync(join(root, file), 'utf8')))
     expect(hits).toEqual([])
   })

@@ -7,9 +7,9 @@ import {
   buildReadTransport,
   getPrivateKey,
   persistContainerToChain,
+  prepareChainStore,
 } from './contractClient.js'
 import type { ContainerVortex } from './temporalContainer.js'
-import { containerToContractParams } from './temporalContainer.js'
 import { getRedisClient } from '../pubsub.js'
 
 export const VORTEX_TOKEN_ADDRESS = '0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9' as const
@@ -301,54 +301,15 @@ class LiveChainExecutor implements ChainExecutor {
   async persistStoredContainer(container: ContainerVortex): Promise<{ txHash: string }> {
     const { walletClient, publicClient, account } = this.wallet()
     this.chainCalls += 1
-    const abi = await loadAbi('registry')
-    const params = containerToContractParams(container)
+    const prepared = await prepareChainStore(container, publicClient)
     const regNonce = await publicClient.getTransactionCount({ address: account.address, blockTag: 'pending' })
     const txHash = await withWriteLock(async () => {
       return writeOnChain(walletClient, {
         address: CONTRACT_ADDRESS,
-        abi,
+        abi: prepared.abi as Abi,
         functionName: 'storeContainer',
         nonce: regNonce,
-        args: [
-          params.containerId as `0x${string}`,
-          params.timestamp,
-          params.proposalHash as `0x${string}`,
-          {
-            timestamp: params.solarSnapshot.timestamp,
-            activityLevel: params.solarSnapshot.activityLevel,
-            xrayFlux: params.solarSnapshot.xrayFlux,
-            kpIndex: params.solarSnapshot.kpIndex,
-            protonFlux: params.solarSnapshot.protonFlux,
-            magnetometer: params.solarSnapshot.magnetometer,
-            solarTdf: params.solarSnapshot.solarTdf,
-          },
-          {
-            fullBox7DComposite: params.resonanceProfile.fullBox7DComposite,
-            fullBox7DVerdict: params.resonanceProfile.fullBox7DVerdict,
-            waveProximity: params.resonanceProfile.waveProximity,
-            phaseAlignment: params.resonanceProfile.phaseAlignment,
-            calibratedVortex: params.resonanceProfile.calibratedVortex,
-            calibratedSync: params.resonanceProfile.calibratedSync,
-            neuralProximity: params.resonanceProfile.neuralProximity,
-            neuralVortex: params.resonanceProfile.neuralVortex,
-            gematriaResonance: params.resonanceProfile.gematriaResonance,
-            structuralResonance: params.resonanceProfile.structuralResonance,
-            verdict: params.resonanceProfile.verdict,
-            confidence: params.resonanceProfile.confidence,
-          },
-          {
-            trinitariumMoralScore: params.moralOverlay.trinitariumMoralScore,
-            virtueAlignment: params.moralOverlay.virtueAlignment,
-            moralSafety: params.moralOverlay.moralSafety,
-            intentAlignment: params.moralOverlay.intentAlignment,
-            trinitariumGematriaFusion: params.moralOverlay.trinitariumGematriaFusion,
-            moralNumerologicalTension: params.moralOverlay.moralNumerologicalTension,
-          },
-          params.hammerReason || '',
-          params.containerHash as `0x${string}`,
-          params.source || 'ambient',
-        ],
+        args: prepared.args,
       })
     })
     await publicClient.waitForTransactionReceipt({ hash: txHash })

@@ -280,15 +280,30 @@ export function computeFullBoxResonance(
     neuralVortex * neuralWeight
   ))
 
-  // 7D model: 4 physical + 2 neural + 1 numerological dimension
-  // Gematria adds 10% weight, rebalancing all others proportionally (×0.90)
+  // 7D model: 4 physical + 2 neural + 1 numerological dimension.
+  // Gematria weight is 0.12; the six other weights are the 6D weights times 0.88.
+  // Neural counts only when both inputs are strictly positive. If either is
+  // ≤ 0, including when both are absent, the 0.308 mass is spread across the
+  // other five weights in proportion, so those five sum to 1.
   const gematriaWeight = 0.12
   const reduce6D = 1 - gematriaWeight
-  const wProx = 0.15 * reduce6D
-  const wPhase = 0.20 * reduce6D
-  const wVortex = 0.15 * reduce6D
-  const wSync = 0.15 * reduce6D
-  const wNeural = 0.175 * reduce6D
+  let wProx = 0.15 * reduce6D
+  let wPhase = 0.20 * reduce6D
+  let wVortex = 0.15 * reduce6D
+  let wSync = 0.15 * reduce6D
+  let wNeural = 0.175 * reduce6D
+  let wGem = gematriaWeight
+  const neuralAvailable = neuralProximity > 0 && neuralVortex > 0
+  if (!neuralAvailable) {
+    const kept = wProx + wPhase + wVortex + wSync + wGem
+    const scale = kept > 0 ? 1 / kept : 1
+    wProx *= scale
+    wPhase *= scale
+    wVortex *= scale
+    wSync *= scale
+    wGem *= scale
+    wNeural = 0
+  }
   const fullBox7DComposite = Math.max(0.15, Math.min(0.98,
     waveProximity * wProx +
     phaseAlignment * wPhase +
@@ -296,7 +311,7 @@ export function computeFullBoxResonance(
     calSync * wSync +
     neuralProximity * wNeural +
     neuralVortex * wNeural +
-    gematriaResonance * gematriaWeight
+    gematriaResonance * wGem
   ))
 
   // Diagnostic: signal purity = how consistently the 7 axes agree (low variance = clean signal)

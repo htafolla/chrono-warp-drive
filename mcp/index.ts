@@ -12,12 +12,12 @@ import { createGovernanceRouter, evaluateGovernance } from './governance'
 import { dynamoSolarGovernance, getPublicFeed, getHistory, getHistoryStats, REDIS_HISTORY_PERMANENT_KEY } from './lib/dynamoSolarGovernance.js'
 import { isStructuredProposal, extractProposalText } from './lib/structuredProposal.js'
 import { ambientField } from './lib/ambientField.js'
-import { governanceToContainer, determineSource, hashProposalText } from './lib/temporalContainer.js'
+import { governanceToContainer, determineSource, hashProposalText, chainedContainerHash, commitmentFromContainer, ZERO_CONTAINER_HASH } from './lib/temporalContainer.js'
 import { claimChainSave, finishChainSave, releaseChainSave, replayChainSave } from './lib/chainSaveLedger.js'
 import type { ContainerVortex } from './lib/temporalContainer.js'
 import { containerOriginHashField, originFromRedisHash, SEED_ROUTE_SOURCE, REDIS_CONTAINER_ORIGIN_KEY } from './lib/containerOrigin.js'
 import { mountDevSeedRoute } from './lib/devSeedRoute.js'
-import { baseMainnet, getPrivateKey, CONTRACT_ADDRESS, buildFallbackTransport, buildReadTransport, deployerCanPayStoreGas } from './lib/contractClient.js'
+import { baseMainnet, getPrivateKey, CONTRACT_ADDRESS, buildFallbackTransport, buildReadTransport, chainPreviousForNewContainer, deployerCanPayStoreGas, prepareChainStore } from './lib/contractClient.js'
 import { asAddress, asBigint, asContainerPage, asOnChainContainer, containerIdOf, readContractView, writeContractTx } from './lib/looseContract.js'
 import { temporalManifold } from './lib/temporalManifold.js'
 import { L, PHI } from './lib/tlmConstants.js'
@@ -99,7 +99,7 @@ function persistAuthFrom(c: Context): PersistHttpAuth {
 const NEURAL_FUSION_URL = process.env.NEURAL_FUSION_URL || 'https://neural-fusion-backend-production.up.railway.app'
 
 const containerStore: ContainerVortex[] = []
-let latestContainerHash = '0x' + '0'.repeat(64)
+let latestContainerHash = ZERO_CONTAINER_HASH
 
 export function rememberContainerForTests(container: ContainerVortex): void {
   const id = container.containerId.toLowerCase()
@@ -110,7 +110,7 @@ export function rememberContainerForTests(container: ContainerVortex): void {
 
 export function resetBootMemoryForTests(): void {
   containerStore.length = 0
-  latestContainerHash = '0x' + '00'.repeat(64)
+  latestContainerHash = ZERO_CONTAINER_HASH
 }
 
 const REDIS_CONTAINER_KEY = 'dynamo:containers'
@@ -2149,9 +2149,18 @@ app.post('/govern_with_solar', async (c: Context) => {
         if (configError) return c.json({ success: false, error: configError }, 503)
       }
     }
+    let chainPrevious = latestContainerHash
+    try {
+      chainPrevious = await chainPreviousForNewContainer(latestContainerHash)
+    } catch {
+      // The send reads the head again. A failed read here keeps the Redis head
+      // so the route can still reach the chain call; prepareChainStore relinks
+      // when the registry answers.
+      chainPrevious = latestContainerHash
+    }
     if (paidAttempt) {
       const sourceForQuote = determineSource(isStructuredProposal(body.structuredProposal) ? body.structuredProposal : String(rawProposal))
-      const quoted = governanceToContainer(result, proposalText, sourceForQuote, latestContainerHash)
+      const quoted = governanceToContainer(result, proposalText, sourceForQuote, chainPrevious)
       if (!(await deployerCanPayStoreGas(quoted))) {
         return c.json({ success: false, error: 'deployer gas balance too low' }, 503)
       }
@@ -2233,7 +2242,7 @@ app.post('/govern_with_solar', async (c: Context) => {
       })
     }
     const source = determineSource(isStructuredProposal(body.structuredProposal) ? body.structuredProposal : String(rawProposal))
-    const container = governanceToContainer(result, proposalText, source, latestContainerHash)
+    const container = governanceToContainer(result, proposalText, source, chainPrevious)
     const signatureExpiresAt = Math.floor(Date.now() / 1000) + MINT_SIGNATURE_TTL_SECONDS
     const vortexSignature = signVortex(
       container.containerHash,
@@ -4637,7 +4646,6 @@ mountDevSeedRoute(app, async (c: Context) => {
   try {
     const count = Math.min(50, parseInt((c.req.query('count') || '30') as string))
     const { publicClient, walletClient, account } = getVortexTokenClient()
-    const registryAbi = (await import('./lib/abi/TemporalContainerRegistry.json', { with: { type: 'json' } })).default as any[]
 
     const nonce = await publicClient.getTransactionCount({ address: account.address })
 
@@ -4743,11 +4751,17 @@ mountDevSeedRoute(app, async (c: Context) => {
         hammerReason: verdict === 'PASS' ? 'Strong alignment verified' :
                        verdict === 'NEEDS_REVISION' ? 'Partial alignment detected' :
                        'Poor alignment - major revision needed',
-        previousContainerHash: '0x' + '0'.repeat(64),
-        containerHash: '0x' + createHash('sha256').update(`container-data-${i}-${Date.now()}-${r()}`).digest('hex'),
+        previousContainerHash: ZERO_CONTAINER_HASH,
+        containerHash: ZERO_CONTAINER_HASH,
         source: sources[Math.floor(r() * sources.length)],
       }
     })
+    let previousHash = ZERO_CONTAINER_HASH
+    for (const seeded of containers) {
+      seeded.previousContainerHash = previousHash
+      seeded.containerHash = chainedContainerHash(commitmentFromContainer(seeded))
+      previousHash = seeded.containerHash
+    }
 
     const results: {
       id: string
@@ -4760,6 +4774,7 @@ mountDevSeedRoute(app, async (c: Context) => {
     }[] = []
     for (let i = 0; i < containers.length; i++) {
       const c = containers[i]
+      let saved = c
       const signatureExpiresAt = Math.floor(Date.now() / 1000) + MINT_SIGNATURE_TTL_SECONDS
       const entry: typeof results[number] = {
         id: c.containerId.slice(0, 20),
@@ -4770,65 +4785,35 @@ mountDevSeedRoute(app, async (c: Context) => {
         signatureExpiresAt,
       }
       try {
-        const params = containerToContractParams(c)
+        const prepared = await prepareChainStore(c, publicClient)
+        saved = prepared.container
         const currentNonce = BigInt(nonce) + BigInt(i)
+        entry.signature = signVortex(
+          prepared.container.containerHash,
+          prepared.container.containerId,
+          VORTEX_TREASURY,
+          signatureExpiresAt,
+          signingKey,
+        )
         const txHash = await writeContractTx(walletClient, {
           address: CONTRACT_ADDRESS,
-          abi: registryAbi,
+          abi: prepared.abi,
           functionName: 'storeContainer',
-          args: [
-            params.containerId as `0x${string}`,
-            params.timestamp,
-            params.proposalHash as `0x${string}`,
-            {
-              timestamp: params.solarSnapshot.timestamp,
-              activityLevel: params.solarSnapshot.activityLevel,
-              xrayFlux: params.solarSnapshot.xrayFlux,
-              kpIndex: params.solarSnapshot.kpIndex,
-              protonFlux: params.solarSnapshot.protonFlux,
-              magnetometer: params.solarSnapshot.magnetometer,
-              solarTdf: params.solarSnapshot.solarTdf,
-            },
-            {
-              fullBox7DComposite: params.resonanceProfile.fullBox7DComposite,
-              fullBox7DVerdict: params.resonanceProfile.fullBox7DVerdict,
-              waveProximity: params.resonanceProfile.waveProximity,
-              phaseAlignment: params.resonanceProfile.phaseAlignment,
-              calibratedVortex: params.resonanceProfile.calibratedVortex,
-              calibratedSync: params.resonanceProfile.calibratedSync,
-              neuralProximity: params.resonanceProfile.neuralProximity,
-              neuralVortex: params.resonanceProfile.neuralVortex,
-              gematriaResonance: params.resonanceProfile.gematriaResonance,
-              structuralResonance: params.resonanceProfile.structuralResonance,
-              verdict: params.resonanceProfile.verdict,
-              confidence: params.resonanceProfile.confidence,
-            },
-            {
-              trinitariumMoralScore: params.moralOverlay.trinitariumMoralScore,
-              virtueAlignment: params.moralOverlay.virtueAlignment,
-              moralSafety: params.moralOverlay.moralSafety,
-              intentAlignment: params.moralOverlay.intentAlignment,
-              trinitariumGematriaFusion: params.moralOverlay.trinitariumGematriaFusion,
-              moralNumerologicalTension: params.moralOverlay.moralNumerologicalTension,
-            },
-            params.hammerReason,
-            params.containerHash as `0x${string}`,
-            params.source,
-          ],
+          args: prepared.args,
           nonce: currentNonce,
         })
         const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
         entry.onChain = receipt.transactionHash
-        containerStore.push(c)
+        containerStore.push(prepared.container)
       } catch (err: any) {
         entry.error = err.message
       }
       try {
         const client = await getRedisClient()
         if (client) {
-          const origin = containerOriginHashField(c.containerId, 'seed', SEED_ROUTE_SOURCE)
+          const origin = containerOriginHashField(saved.containerId, 'seed', SEED_ROUTE_SOURCE)
           await client.multi()
-            .lpush(REDIS_CONTAINER_KEY, JSON.stringify(c))
+            .lpush(REDIS_CONTAINER_KEY, JSON.stringify(saved))
             .ltrim(REDIS_CONTAINER_KEY, 0, MAX_REDIS_CONTAINERS - 1)
             .hset(origin.key, origin.field, origin.value)
             .exec()

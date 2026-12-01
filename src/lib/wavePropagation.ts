@@ -172,16 +172,36 @@ export function computeFullBoxResonance(
     neuralVortex * neuralWeight
   ))
 
+  // Same 7D weights as mcp/lib/wavePropagation.ts. Neural counts only when
+  // both inputs are strictly positive. If either is ≤ 0, the 0.308 mass
+  // spreads across the other five weights.
   const gematriaWeight = 0.12
   const reduce6D = 1 - gematriaWeight
+  let wProx = 0.15 * reduce6D
+  let wPhase = 0.20 * reduce6D
+  let wVortex = 0.15 * reduce6D
+  let wSync = 0.15 * reduce6D
+  let wNeural = 0.175 * reduce6D
+  let wGem = gematriaWeight
+  const neuralAvailable = neuralProximity > 0 && neuralVortex > 0
+  if (!neuralAvailable) {
+    const kept = wProx + wPhase + wVortex + wSync + wGem
+    const scale = kept > 0 ? 1 / kept : 1
+    wProx *= scale
+    wPhase *= scale
+    wVortex *= scale
+    wSync *= scale
+    wGem *= scale
+    wNeural = 0
+  }
   const fullBox7DComposite = Math.max(0.15, Math.min(0.98,
-    waveProximity * (0.15 * reduce6D) +
-    phaseAlignment * (0.20 * reduce6D) +
-    calVortex * (0.15 * reduce6D) +
-    calSync * (0.15 * reduce6D) +
-    neuralProximity * (0.175 * reduce6D) +
-    neuralVortex * (0.175 * reduce6D) +
-    gematriaResonance * gematriaWeight
+    waveProximity * wProx +
+    phaseAlignment * wPhase +
+    calVortex * wVortex +
+    calSync * wSync +
+    neuralProximity * wNeural +
+    neuralVortex * wNeural +
+    gematriaResonance * wGem
   ))
 
   // Diagnostic: signal purity = how consistently the 7 axes agree (low variance = clean signal)

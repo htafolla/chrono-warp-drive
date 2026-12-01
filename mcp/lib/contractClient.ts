@@ -1,7 +1,7 @@
 import { http, createWalletClient, createPublicClient, defineChain, fallback, nonceManager, encodeFunctionData, type Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import type { ContainerVortex } from './temporalContainer.js'
-import { containerToContractParams } from './temporalContainer.js'
+import { containerToContractParams, relinkContainerToChainHead, ZERO_CONTAINER_HASH } from './temporalContainer.js'
 import { readContractView, writeContractTx } from './looseContract.js'
 
 const RPC_URLS = [
@@ -130,6 +130,12 @@ function storeContainerArgs(container: ContainerVortex): readonly unknown[] {
       trinitariumGematriaFusion: params.moralOverlay.trinitariumGematriaFusion,
       moralNumerologicalTension: params.moralOverlay.moralNumerologicalTension,
     },
+    {
+      photonFactorApplied: params.photonOverlay.photonFactorApplied,
+      dualBlackHoleTotal: params.photonOverlay.dualBlackHoleTotal,
+      phaseCoherence: params.photonOverlay.phaseCoherence,
+      cti: params.photonOverlay.cti,
+    },
     params.hammerReason,
     params.containerHash as `0x${string}`,
     params.source,
@@ -160,14 +166,161 @@ function estimateStoreGas(client: object, account: `0x${string}`, abi: readonly 
  * True when the signer can pay estimated gasLimit × maxFeePerGas plus L1 data-fee headroom.
  * A test hook skips the RPC quote. A quote failure is not enough balance: the caller must not settle.
  */
+/**
+ * `chained`: this branch's registry. `storeContainer` recomputes the digest
+ * against its own `latestContainerHash` and takes `_photonOverlay`.
+ * `legacy-deployed`: the registry at CONTRACT_ADDRESS today. Its
+ * `storeContainer` has no `_photonOverlay` and stores the caller hash as given.
+ * The newer selector does not match that bytecode, so the call reverts and
+ * storage is unchanged. Callers encode the deployed signature instead.
+ */
+export type RegistryGeneration = 'chained' | 'legacy-deployed'
+
+export interface PreparedChainStore {
+  generation: RegistryGeneration
+  container: ContainerVortex
+  abi: readonly object[]
+  args: readonly unknown[]
+}
+
+export interface ChainPersistProbe {
+  generation: RegistryGeneration
+  chainHead?: string
+}
+
+let chainPersistProbe: ChainPersistProbe | null = null
+
+export function setChainPersistProbeForTests(probe: ChainPersistProbe | null): void {
+  chainPersistProbe = probe
+}
+
+const photonFactorAbi = [{
+  type: 'function',
+  name: 'PHOTON_FACTOR_SCALED',
+  stateMutability: 'view',
+  inputs: [],
+  outputs: [{ type: 'uint256' }],
+}] as const
+
+const latestHashAbi = [{
+  type: 'function',
+  name: 'latestContainerHash',
+  stateMutability: 'view',
+  inputs: [],
+  outputs: [{ type: 'bytes32' }],
+}] as const
+
+function readOnlyClient() {
+  return createPublicClient({
+    chain: baseMainnet,
+    transport: buildReadTransport(),
+  })
+}
+
+function missingOnChainView(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return /returned no data|execution reverted|function selector|does not exist|not found|ZeroData|AbiFunctionNotFound/i.test(message)
+}
+
+function asBytes32(value: unknown): string {
+  if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(value)) {
+    throw new Error('latestContainerHash did not return a 32-byte digest')
+  }
+  return value
+}
+
+async function detectRegistryGeneration(client: object): Promise<RegistryGeneration> {
+  try {
+    const value = await readContractView(client, {
+      address: CONTRACT_ADDRESS,
+      abi: photonFactorAbi,
+      functionName: 'PHOTON_FACTOR_SCALED',
+    })
+    return typeof value === 'bigint' ? 'chained' : 'legacy-deployed'
+  } catch (err) {
+    if (missingOnChainView(err)) return 'legacy-deployed'
+    throw err
+  }
+}
+
+async function readChainHead(client: object): Promise<string> {
+  const value = await readContractView(client, {
+    address: CONTRACT_ADDRESS,
+    abi: latestHashAbi,
+    functionName: 'latestContainerHash',
+  })
+  return asBytes32(value)
+}
+
+function abiWithoutPhotonOverlay(abi: readonly object[]): object[] {
+  return abi.map((item) => {
+    const entry = item as { type?: string; name?: string; inputs?: { name?: string }[] }
+    if (entry.type !== 'function' || entry.name !== 'storeContainer' || !entry.inputs) return item
+    return { ...entry, inputs: entry.inputs.filter((input) => input.name !== '_photonOverlay') }
+  })
+}
+
+/** Deployed `storeContainer` argument order, without `_photonOverlay`. */
+function legacyStoreArgs(container: ContainerVortex): readonly unknown[] {
+  const args = [...storeContainerArgs(container)]
+  args.splice(6, 1)
+  return args
+}
+
+/**
+ * Bytes for one `storeContainer` call.
+ * A chained registry links `previous` to the on-chain head, not to a Redis
+ * container that was never stored. A legacy registry keeps the caller's hash
+ * and omits `_photonOverlay`.
+ */
+export async function prepareChainStore(
+  container: ContainerVortex,
+  publicClient?: object,
+): Promise<PreparedChainStore> {
+  const abi = await loadRegistryAbi()
+  if (chainPersistProbe?.generation === 'legacy-deployed') {
+    return {
+      generation: 'legacy-deployed',
+      container,
+      abi: abiWithoutPhotonOverlay(abi),
+      args: legacyStoreArgs(container),
+    }
+  }
+  if (chainPersistProbe?.generation === 'chained') {
+    const linked = relinkContainerToChainHead(container, chainPersistProbe.chainHead ?? ZERO_CONTAINER_HASH)
+    return { generation: 'chained', container: linked, abi, args: storeContainerArgs(linked) }
+  }
+  const client = publicClient ?? readOnlyClient()
+  const generation = await detectRegistryGeneration(client)
+  if (generation === 'legacy-deployed') {
+    return {
+      generation,
+      container,
+      abi: abiWithoutPhotonOverlay(abi),
+      args: legacyStoreArgs(container),
+    }
+  }
+  const linked = relinkContainerToChainHead(container, await readChainHead(client))
+  return { generation, container: linked, abi, args: storeContainerArgs(linked) }
+}
+
+/** Previous digest for a container that will be stored on-chain. */
+export async function chainPreviousForNewContainer(redisHead: string): Promise<string> {
+  if (chainPersistProbe?.generation === 'legacy-deployed') return redisHead
+  if (chainPersistProbe?.generation === 'chained') return chainPersistProbe.chainHead ?? ZERO_CONTAINER_HASH
+  const client = readOnlyClient()
+  const generation = await detectRegistryGeneration(client)
+  if (generation === 'legacy-deployed') return redisHead
+  return readChainHead(client)
+}
+
 export async function deployerCanPayStoreGas(container: ContainerVortex): Promise<boolean> {
   if (gasCheckForTests) return gasCheckForTests(container)
   try {
     const { publicClient, account } = getContractClient()
-    const abi = await loadRegistryAbi()
-    const args = storeContainerArgs(container)
-    const data = encodeStoreData(abi, args)
-    const gasLimit = await estimateStoreGas(publicClient, account.address, abi, args)
+    const prepared = await prepareChainStore(container, publicClient)
+    const data = encodeStoreData(prepared.abi, prepared.args)
+    const gasLimit = await estimateStoreGas(publicClient, account.address, prepared.abi, prepared.args)
     const fees = await (publicClient as { estimateFeesPerGas: () => Promise<{ maxFeePerGas?: bigint }> }).estimateFeesPerGas()
     if (fees.maxFeePerGas === undefined) return false
     const l1 = await readContractView(publicClient, {
@@ -184,21 +337,20 @@ export async function deployerCanPayStoreGas(container: ContainerVortex): Promis
   }
 }
 
-export async function persistContainerToChain(container: ContainerVortex): Promise<{ txHash: string }> {
-  const abi = await loadRegistryAbi()
-  const args = storeContainerArgs(container)
+export async function persistContainerToChain(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }> {
   const { walletClient, publicClient } = getContractClient()
-  if (!(await deployerCanPayStoreGas(container))) {
+  const prepared = await prepareChainStore(container, publicClient)
+  if (!(await deployerCanPayStoreGas(prepared.container))) {
     throw new Error('deployer gas balance too low')
   }
 
   const txHash = await writeContractTx(walletClient, {
     address: CONTRACT_ADDRESS,
-    abi,
+    abi: prepared.abi,
     functionName: 'storeContainer',
-    args,
+    args: prepared.args,
   })
 
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
-  return { txHash: receipt.transactionHash }
+  return { txHash: receipt.transactionHash, container: prepared.container }
 }

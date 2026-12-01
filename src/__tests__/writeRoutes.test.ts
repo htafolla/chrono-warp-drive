@@ -35,6 +35,7 @@ vi.mock('../../mcp/lib/contractClient.js', async (importOriginal) => {
       counters.deployerKeyReads += 1
       throw new Error('persistContainerToChain called')
     },
+    chainPreviousForNewContainer: async (redisHead: string) => redisHead,
   }
 })
 

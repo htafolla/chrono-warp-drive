@@ -41,8 +41,10 @@ function deriveProposalCodexParams(words: string[], solarData: SolarData): Vorte
   const combined = effective.join(' ')
   const totalChars = combined.length
   const uniqueChars = new Set(combined).size
-  const temporalNonce = Math.floor(Date.now() / 1000) ^ Math.floor((solarData.xray?.long ?? 0) * 1e6)
-  const hashVal = fnvHash(combined + String(temporalNonce))
+  // Solar micro-variation only. The clock is not an input: the same text and
+  // the same solar snapshot always produce the same parameters.
+  const solarMicro = Math.floor((solarData.xray?.long ?? 0) * 1e6)
+  const hashVal = fnvHash(combined + String(solarMicro))
 
   const T_c = 0.5 + (wordCount / 50) + (uniqueChars / Math.max(totalChars, 1)) * 0.5
   const P_s = 0.1 + (hashVal % 100000) / 100000

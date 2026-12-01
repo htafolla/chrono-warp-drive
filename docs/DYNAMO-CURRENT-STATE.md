@@ -34,16 +34,16 @@ Four orthogonal resonance axes:
 | Dimension | Weight | Method | Spread |
 |-----------|--------|--------|--------|
 | Wave Proximity | 0.132 | exp(-MSE) across 3 active EM bands | ~0.00 (compressed) |
-| Phase Alignment | 0.176 | 1 − \|proposalCoherence − sunCoherence\| (Kuramoto) | 0.30 |
+| Phase Alignment | 0.176 | clamped Kuramoto order parameter, max(0.15, min(0.99, R)) | 0.30 |
 | Calibrated Vortex | 0.132 | pow(waveVortexAlignment, 0.25) | ~0.13 (compressed) |
 | Calibrated Sync | 0.132 | 0.15 + 0.85 × pow(deltaDiff, 0.35) | ~0.13 (compressed) |
 | Neural Proximity | 0.154 | Per-dim MSE across 16 neural bands, exp(−MSE×5) | 0.31 |
 | Neural Vortex | 0.154 | Cosine similarity of raw 16-dim embeddings | 0.25 |
 | Gematria Resonance | 0.120 | EO/FR/RO density similarity + DR distance smoothing | 0.10 |
 
-Gematria is 99% orthogonal to the 6D composite (r²=0.01 on 83-proposal gambit). The numerological layer adds ~11–12% effective new discrimination.
+The Spread column, the claim that gematria is 99% orthogonal to the 6D composite (r = 0.080 on an 83-proposal set), and the “11–12% effective new discrimination” figure are measurements on a private proposal set. They are empirical notes, not theorems.
 
-When neural embeddings are unavailable, the 30.8% neural weight redistributes to the remaining five dimensions proportionally.
+Neural inputs count only when both are strictly positive. If either is ≤ 0, the 30.8% neural weight redistributes across the other five weights in proportion to those weights, so the five sum to 1. An all-ones vector then clamps to 0.98 and can pass.
 
 ### Adaptive Thresholds (7D Full Box)
 
@@ -96,7 +96,7 @@ Thresholds were lowered from the 4D model (moderate was 0.88) because the 6D/7D 
 ## Key Design Decisions
 
 - **NeuralFusion directly influences governance** — `spectralQuality` feeds into 5D hammer mode with 10% weight. The `neuralContextUsed` flag tracks whether 5D mode is active.
-- **Full Box 7D model** — the primary composite includes 4 physical dimensions + 2 neural dimensions + 1 numerological (gematria) dimension. Neural metrics are the best discriminators (0.31 and 0.25 spread). Gematria is 99% orthogonal to 6D (r=0.080). Graceful degradation: when neural unavailable, 30.8% redistributes to remaining five dimensions proportionally.
+- **Full Box 7D model** — the primary composite includes 4 physical dimensions + 2 neural dimensions + 1 numerological (gematria) dimension. The 0.31 and 0.25 neural spreads, and the claim that gematria is 99% orthogonal to 6D (r=0.080), are empirical notes from a private proposal set, not theorems. Graceful degradation: if either neural input is ≤ 0, 30.8% redistributes to the remaining five dimensions proportionally.
 - **Sync uses deltaDiff linear decay**, not cascade-index-based lag (fixed a critical bug where cascade indices produced ~13% noise floor instead of real temporal alignment)
 - **Redis-backed history** stores all governance calls (capped at 10k), with graceful fallback to in-memory
 - **Three sync'd entry points**: MCP tool handler, POST /govern_with_solar, mcp/backend-server.ts Express route
@@ -116,16 +116,16 @@ The wave propagation layer ports the `wave()` function from `src/lib/temporalCal
 | Dimension | Weight | Source | Spread |
 |-----------|--------|--------|--------|
 | Wave Proximity | 0.132 | exp(-MSE) across 3 active bands | ~0.00 (compressed, always ~0.99) |
-| Phase Alignment | 0.176 | Kuramoto oscillator coherence | 0.30 (3rd best) |
+| Phase Alignment | 0.176 | clamped Kuramoto order parameter, max(0.15, min(0.99, R)) | 0.30 (3rd best) |
 | Calibrated Vortex | 0.132 | pow(waveVortex, 0.25) | ~0.13 (compressed) |
 | Calibrated Sync | 0.132 | 0.15 + 0.85 × pow(deltaDiff, 0.35) | ~0.13 (compressed) |
 | Neural Proximity | 0.154 | Per-dim MSE, exp(−MSE×5) | 0.31 (best discriminator) |
 | Neural Vortex | 0.154 | Cosine similarity, raw 16-dim | 0.25 (2nd best) |
 | Gematria Resonance | 0.120 | EO/FR/RO density similarity + DR distance smoothing | 0.10 |
 
-The three compressed physical dimensions (proximity, vortex, sync) contribute ~0.40 of floor regardless of proposal. Neural and phase dimensions provide meaningful discrimination (~0.17 effective spread). Gematria is 99% orthogonal to 6D, adding ~11–12% effective new discrimination.
+The three compressed physical dimensions (proximity, vortex, sync) contribute ~0.40 of floor regardless of proposal. The discrimination figures in this table, including “99% orthogonal” and “11–12% effective new discrimination,” are empirical notes from a private proposal set, not theorems.
 
-**Graceful degradation:** When neural embeddings unavailable (both = 0), the 30.8% neural weight redistributes to remaining five dimensions proportionally.
+**Graceful degradation:** If either neural input is ≤ 0 (the pair is not both strictly positive), the 30.8% neural weight redistributes to the remaining five dimensions proportionally.
 
 ### Spectrum Bands
 
@@ -166,7 +166,7 @@ virtueAlignment × 0.35 + harmPotential × 0.25 + intentAlignment × 0.30 + sacr
 
 Where:
 - **virtueAlignment**: proportion of 9 virtue pillars matched (group-based scoring)
-- **harmPotential**: `1 − concernScore × 1.5` where concernScore is proportion of 5 concern pillars matched
+- **harmPotential**: `max(0.05, min(1, 1 − concernScore × 1.5))`, so the value stays in `[0.05, 1]`
 - **intentAlignment**: boosted by detected virtues, reduced by detected concerns
 - **Negation awareness**: phrases like "protect against", "prevent", "defend from" reduce concern score by 75%
 
@@ -206,12 +206,12 @@ Audit trail: `GovernanceResult.moralOverride` = `'rejected_critical'` | `'downgr
 | Field | Purpose |
 |-------|---------|
 | `containerId` | SHA-256 identity |
-| `proposalHash` | keccak256 of proposal text |
+| `proposalHash` | SHA-256 of the proposal text (`hashProposalText`) |
 | `SolarSnapshot` | Timestamp, activity level, NOAA data, solar TDF |
 | `ResonanceProfile` | 7D composite + verdict (all 7 dimensions) |
 | `MoralOverlay` | TMO score, virtue alignment, moral safety, fusion, tension |
 | `previousContainerHash` | Chain link to previous vortex |
-| `containerHash` | Full integrity hash |
+| `containerHash` | `sha256(abi.encode(proposalHash, timestamp, resonance7D, gematria, moral, fusion, photonFactorScaled, previousContainerHash))` |
 | `source` | `"human" | "agent" | "ambient"` |
 
 **Key features:**
@@ -222,7 +222,9 @@ Audit trail: `GovernanceResult.moralOverride` = `'rejected_critical'` | `'downgr
 
 ### TypeScript Mirror
 
-`mcp/lib/temporalContainer.ts` (mirrored in `src/lib/temporalContainer.ts`):
+`mcp/lib/containerDigest.ts` is the one digest implementation. `mcp/lib/temporalContainer.ts` and `src/lib/temporalContainer.ts` both call it, and the bytes match `TemporalContainerRegistry.computeContainerHash` on a registry that recomputes the digest. A record minted before the link was committed is still SHA-256 of the old JSON object, and `verifyContainerRecord` accepts that digest as scheme `legacy`.
+
+On-chain persist reads `latestContainerHash` from the registry and commits the new digest to that head. A container that was saved only in Redis does not move the on-chain head. The registry at `0xCB418F081D4fDAD6B2b17027294865B26cb26855` was deployed without `_photonOverlay` on `storeContainer` and without `PHOTON_FACTOR_SCALED`. Sending the newer calldata uses a different function selector, the call reverts, and storage stays as it was. Until that registry is redeployed, the client looks for `PHOTON_FACTOR_SCALED`. When the getter is missing it encodes the deployed signature and does not recompute the link.
 
 - `governanceToContainer()` — converts `EnhancedGovernanceDecision` into `ContainerVortex`
 - `containerToContractParams()` — formats container for on-chain submission
@@ -255,10 +257,12 @@ FieldMomentum = meanResonance × 0.5 + meanMoralScore × 0.3 + density × 0.2
 - `momentum`: composite metric driving interval adjustment
 
 The daemon self-adjusts its sampling interval:
-- momentum > 0.7 → active interval (10min)
-- momentum > 0.5 → half-interval (15min)
-- storm activity → storm interval (5min)
-- Default → base interval (20min)
+- storm activity → 2 min
+- active activity, or momentum > 0.7 → 4 min
+- moderate activity, or momentum > 0.5 → 6 min
+- otherwise → 12 min
+
+Momentum then shortens that base by up to 40%, and the result is never below 1 min.
 
 `GET /ambient/status` — exposes `isRunning`, `totalVortices`, `momentum`
 
@@ -337,7 +341,7 @@ The Codex lives on as the deep foundation. Dynamo is what it became when the the
 5. **12 Foundry tests** — all passing, covering chain linking, moral overlay, source types, 7D fields
 6. **`persistToChain` flag** — `/govern_with_solar` creates permanent containers
 7. **`/containers` endpoint** — paginated container store with detail lookup
-8. **Ambient field momentum** — self-cascading feedback loop: `FieldMomentum = resonance×0.5 + moral×0.3 + density×0.2`, driving automatic interval adjustment (5–20 min)
+8. **Ambient field momentum** — self-cascading feedback loop: `FieldMomentum = resonance×0.5 + moral×0.3 + density×0.2`, driving automatic interval adjustment (2–12 min before the momentum shortening, floored at 1 min)
 9. **`/ambient/status` endpoint** — exposes daemon state, vortex count, momentum
 10. **Self-adjusting sampling** — momentum + solar activity combine to shorten interval automatically
 11. **Codex v5.1 and v5.2 specs** — published to `docs/blurrn-codex/` and linked in Docusaurus
