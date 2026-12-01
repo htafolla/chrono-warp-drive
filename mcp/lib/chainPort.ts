@@ -168,22 +168,6 @@ interface WalletBundle {
   account: ReturnType<typeof privateKeyToAccount>
 }
 
-let writeLock: Promise<void> = Promise.resolve()
-
-async function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
-  let release: () => void = () => {}
-  const prev = writeLock
-  writeLock = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  await prev
-  try {
-    return await fn()
-  } finally {
-    release()
-  }
-}
-
 type ChainReader = { readContract: (args: never) => Promise<unknown> }
 type ChainWriter = { writeContract: (args: never) => Promise<`0x${string}`> }
 
@@ -356,7 +340,7 @@ class LiveChainExecutor implements ChainExecutor {
         proposalText: '',
       },
     ]
-    const submitted = await withWriteLock(async () => {
+    const submitted = await withChainWriteLock(async () => {
       const mintNonce = await publicClient.getTransactionCount({ address: account.address, blockTag: 'pending' })
       if (input.onPrepared) await input.onPrepared({ deployer: account.address, nonce: mintNonce })
       const hash = await sendMint(walletClient, {
@@ -485,7 +469,7 @@ class LiveChainExecutor implements ChainExecutor {
         proposalText: truncated,
       },
     ]
-    const submitted = await withWriteLock(async () => {
+    const submitted = await withChainWriteLock(async () => {
       const mintNonce = await publicClient.getTransactionCount({ address: account.address, blockTag: 'pending' })
       if (hooks?.onPrepared) await hooks.onPrepared({ deployer: account.address, nonce: mintNonce })
       const hash = await sendMint(walletClient, {
