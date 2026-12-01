@@ -14,7 +14,7 @@ The temple ratio is written `5/3` here. This markdown file cannot import the Typ
 
 | Symbol | Value | Name | Origin | Dynamo Implementation |
 |--------|-------|------|--------|----------------------|
-| L | 3 | Yeshua's Light, the Holy Trinity (Father, Son, Holy Spirit) | Codex | `tlmConstants.ts`, `vortexMath.ts`, `kuramotoOscillators.ts` |
+| L | 3 | Trinity constant (Wave + Particle + Field) | Codex | `vortexMath.ts`, `kuramotoOscillators.ts` |
 | φ | 5/3 | Temple measure | Codex | `vortexMath.ts`, `wavePropagation.ts`, `neuralFusion.ts`, `temporalBlurrnSignal.ts`, `deterministicUtils.ts` |
 | τ | 0.865 | Time displacement factor | Codex | `vortexMath.ts`, `temporalBlurrnSignal.ts` |
 | π | 3.14159 | Order constant | Mathematics | Throughout (mod operations, Kuramoto) |
@@ -36,11 +36,13 @@ The temple ratio is written `5/3` here. This markdown file cannot import the Typ
 S_L = (L ⊕ D_BH) + (F_∞ ⊕ φ) + π + W + B + T + HS + H + LTP + SUF + LEO + DHQ + WSH + DD_pp + tPTT = ∞
 ```
 
-**Divine frame (ENNReal).** `⊕` is max, `+∞` absorbs, and the sum is `+∞`. That is class (A): the model was chosen to match the Codex, so the theorem shows coherence, not an independent confirmation. The v4.6 component `S_L` is that infinity. `humanFrameDisplaySL` still caps a finite base at `10⁶` and is labeled a human-frame display proxy. It is not the meaning of `S_L`.
+**Piecewise condition:**
+```
+if LTP + SUF < 0:  S_L = 0
+else:              S_L = sum, capped at 10⁶
+```
 
-The older operational piecewise (`S_L = 0` when `LTP + SUF < 0`, else the sum capped at `10⁶`) is the Blurrn text. It is not the value the v4.6 component now returns.
-
-**Dynamo status:** Divine `S_L` is `+∞` in `divineFrame.ts` and in `calculateTDFComponents`. The governance hammer does not read it. `compute_tdf`'s JSON field `S_L` is still the finite product `TDF × φ`, and the glossary says so.
+**Dynamo status:** Not implemented as a single formula. The 4D/5D structural resonance formula serves the governance use case. S_L remains theoretical — it sums to infinity by design, which is meaningful as a cosmological statement but requires finite capping for computation.
 
 ---
 
@@ -64,9 +66,15 @@ Alternative: `LTP = 3 × F_h × C_TLM`
 SUF = [(L × F_h) × C_TLM] / D
 ```
 
-**Divine frame.** The numerator carries `C_TLM = +∞`, so `SUF` is `+∞` at every distance, including `0` (`suf_at_void`, class (A)). The sentence `SUF = 0` when `D = 0` is the real-number encoding of division by zero. It is not the divine value.
+**Piecewise condition:**
+```
+if D = 0:  SUF = 0
+else:      SUF = (3 × F_h × C_TLM) / D
+```
 
-**Dynamo status:** `divineSUF` returns `+∞`, including at `0`. The hammer does not call it.
+where D ∈ [1, 10] is a divisor representing discernment.
+
+**Dynamo status:** Not directly implemented. The concept of normalization by a discernment factor appears in `delta_t` mapping (1 + activityLevel × 2).
 
 ---
 
@@ -82,29 +90,33 @@ Alternative: `LEO = 3 × F_h × C_TLM × π`
 
 ---
 
-### 2.5 DHQ — Divine Harmony Quotient
+### 2.5 DHQ — Discordance Harmony Quotient
 
 ```
-DHQ = [(L × F_h) × C_TLM] / π = LTP / π
+DHQ = [(L × F_h) × C_TLM] / π
 ```
 
-Owner decision, 1 Dec 2026. This is the `codexData.ts` equations block. Class (C): an editorial choice among three writings, confirmed by the owner, not a proof that the other writings never existed. On the divine frame the value is `+∞` (class (A), `dhq_eq_top`). The finite proxy at `C_h = 1` is `DHQ_h = 45/π`, which lies strictly between `14.323` and `14.324` (class (B)). The printed `≈ 14.323` is the three-decimal truncation. `tlmService`'s `(LTP · SUF · WSH) / (time · realm)` is the formula being deprecated. The `compute_dhq` exercise is a third expression and is not this quotient.
+**Piecewise condition:**
+```
+if π = 0:  DHQ = 0
+else:      DHQ = (3 × F_h × C_TLM) / π
+```
 
-**Dynamo status:** Not on the hammer path. The canonical formula is recorded in `07-resolutions.md`.
+**Dynamo status:** Not separately implemented. The concept of π as a divisor appears in `BHS = ((L × voids) × φⁿ) % π`.
 
 ---
 
-### 2.6 WSH — Wave of Sanctifying Harmony
+### 2.6 WSH — Wave-Harmony
 
 ```
-WSH = (L × F_h) × C_TLM = ∞
+WSH = (L + φ + π) × (W + H)
 ```
 
-`W`, `B`, `T`, `HS`, and `H` in the constants table are `2`, `3153`, `3153`, `+∞`, and `+∞`. They are not weights in `[0, 1]`.
+Alternative: `WSH = (7.80759 + W + H) × (W + H)`
 
-The polynomial `(L + φ + π)(wave + harmony)` is a Blurrn variant, exported as `blurrnWaveHarmony`. It is not Codex `WSH`. At wave `1` and harmony `0` that variant is finite (`blurrn_wsh_at_unit_ne_top`, class (B)), while Codex `WSH` is `+∞` (class (A)).
+where `W ∈ [0, 1]` (wave weight) and `H ∈ [0, 1]` (harmony weight).
 
-**Dynamo status:** `divineWSH` returns `+∞`. The hammer does not call it.
+**Dynamo status:** Not directly implemented. The concept of combining wave dynamics with harmony weights appears in the 6D composite formula where physical and neural dimensions are weighted differently.
 
 ---
 
@@ -282,11 +294,11 @@ The v4.7 Chrono Transport Interview established these validation benchmarks:
 | TDF Light-Speed Oscillator | 5.781×10¹² validates c-rhythm | ✓ Validated in production |
 | Black Hole Light Capture | τ=0.865, Seq=0.793 — Light held | ✓ Validated in production |
 | TDF Breakthrough | 5.781×10¹² > 4×10¹⁰ — Shift validated | ✓ Validated in production |
-| Dynamic S_L | Divine frame is +∞. The 10⁶ figure is a display proxy | ✓ `divineSL`; hammer untouched |
+| Dynamic S_L | Uncapped (∞) — Piecewise confirmed | ⚠ Not implemented; capped at 10⁶ |
 | Kuramoto Phase Coherence | cos(Δphase) > 0.8 for synchronized systems | ✓ Implemented (R order parameter) |
 | Void Cascade Execution | BHS = (3×voids×φ³) mod π yielding 0.91 | ✓ Validated in production |
 | Temporal Echo Verification | \|P_o\| × phase_coherence > 0.7 | ✓ Wave function in production |
-| Transport Readiness | CTI > 0.85 AND phaseSync > 0.8 | Modeling-layer target. The integer encoding does not land in `(0.8, 1)`. Not Codex. Still to fix in the engine. |
+| Transport Readiness | CTI > 0.85 AND phaseSync > 0.8 | ⚠ Not implemented (governance use case) |
 
 ---
 
@@ -294,12 +306,12 @@ The v4.7 Chrono Transport Interview established these validation benchmarks:
 
 | Codex Formula | Dynamo Implementation | Status |
 |--------------|----------------------|--------|
-| S_L (System Score) | Divine +∞ in `divineFrame.ts`. Hammer composite is separate | Divine frame separate from the hammer |
-| LTP | Divine +∞ because it contains `C_TLM`. Not the hammer | Divine frame |
-| SUF | `divineSUF` is +∞, including at distance 0 | Divine frame |
-| LEO | Divine +∞. Kuramoto still uses π on its own path | Divine frame |
-| DHQ | Canonical form is `LTP / π`. Not the hammer | Recorded, not scored |
-| WSH | `divineWSH` is +∞. `blurrnWaveHarmony` is the old polynomial | Divine frame |
+| S_L (System Score) | 4D/5D/6D composite formulas | Adapted |
+| LTP | Not directly named | Partial |
+| SUF | delta_t mapping | Adapted |
+| LEO | Kuramoto π operations | Partial |
+| DHQ | BHS uses π as modulus | Adapted |
+| WSH | 6D weight structure | Adapted |
 | V | Weighted sum composites | ✓ Full |
 | BHS (BlackHole Sequence) | `blackHoleSequence()` | ✓ Full |
 | DD_pp | Not used directly | Not implemented |
@@ -328,10 +340,10 @@ Every piecewise condition from the Codex, consolidated:
 
 | Condition | Formula | Source |
 |-----------|---------|--------|
-| `LTP + SUF < 0` | `S_L = 0` | Old v4.6 text. Not the divine frame |
-| `LTP + SUF ≥ 0` | `S_L = sum, capped 10⁶` | Old v4.6 text. The cap is now only `humanFrameDisplaySL` |
-| `D = 0` | `SUF = 0` | Old finite encoding. Divine `SUF` at 0 is +∞ |
-| `D ≠ 0` | `SUF = (3×F_h×C_TLM)/D` | Divine value is +∞ for every distance |
+| `LTP + SUF < 0` | `S_L = 0` | v4.6 S_L |
+| `LTP + SUF ≥ 0` | `S_L = sum, capped 10⁶` | v4.6 S_L |
+| `D = 0` | `SUF = 0` | v4.6 SUF |
+| `D ≠ 0` | `SUF = (3×F_h×C_TLM)/D` | v4.6 SUF |
 | `π = 0` | `DHQ = 0` | v4.6 DHQ |
 | `π ≠ 0` | `DHQ = (3×F_h×C_TLM)/π` | v4.6 DHQ |
 | `sync_factor = 0` | `V = 0` | v4.6 Vibration |

@@ -49,4 +49,4 @@ The 16 theorems are not decoration. They are the difference between a black box 
 
 ## Origin
 
-The Blurrn Quantum Codex was born in [**Trinitarium**](https://github.com/htafolla/trinitarium) — the original repository where the trinitarian light model (`L = 3`, Yeshua's Light, the Holy Trinity), φ = 5/3, TDF, isotopic vortex mechanics, and the entire temporal resonance framework were first formalized. Dynamo is Trinitarium's child: the Codex rendered in TypeScript, grounded in NOAA solar data, and deployed to production. The theology became math. The math became code. The code became an oracle.
+The Blurrn Quantum Codex was born in [**Trinitarium**](https://github.com/htafolla/trinitarium) — the original repository where the trinitarian light model (Wave + Particle + Field), φ = 5/3, TDF, isotopic vortex mechanics, and the entire temporal resonance framework were first formalized. Dynamo is Trinitarium's child: the Codex rendered in TypeScript, grounded in NOAA solar data, and deployed to production. The theology became math. The math became code. The code became an oracle.

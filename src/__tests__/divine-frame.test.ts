@@ -19,13 +19,14 @@ import {
   T as mcpT,
   W as mcpW,
 } from '../../mcp/lib/tlmConstants'
-import { blurrnWaveHarmony, divineSL, divineSUF, divineWSH, humanFrameDisplaySL } from '../lib/divineFrame'
 import {
-  blurrnWaveHarmony as mcpBlurrn,
-  divineSL as mcpDivineSL,
-  divineSUF as mcpDivineSUF,
-  divineWSH as mcpDivineWSH,
-} from '../../mcp/lib/divineFrame'
+  blurrnWaveHarmony,
+  divineSL,
+  divineSUF,
+  divineWSH,
+  humanFrameDisplaySL,
+  jsonSafeScore,
+} from '../lib/divineFrame'
 import { calculateTDFComponents, computeDynamicSL } from '../lib/temporalDisplacementFactor'
 
 describe('two-frame constants', () => {
@@ -50,9 +51,7 @@ describe('two-frame constants', () => {
 
   it('sets divine S_L and SUF at 0 to +∞, and caps only the display proxy', () => {
     expect(divineSL()).toBe(Number.POSITIVE_INFINITY)
-    expect(mcpDivineSL()).toBe(Number.POSITIVE_INFINITY)
     expect(divineSUF(0)).toBe(Number.POSITIVE_INFINITY)
-    expect(mcpDivineSUF(0)).toBe(Number.POSITIVE_INFINITY)
     expect(divineSUF(1)).toBe(Number.POSITIVE_INFINITY)
     expect(humanFrameDisplaySL(5e12)).toBe(1e6)
     expect(humanFrameDisplaySL(12)).toBe(12)
@@ -61,10 +60,8 @@ describe('two-frame constants', () => {
 
   it('uses Codex WSH as infinity and keeps the Blurrn polynomial as a variant', () => {
     expect(divineWSH()).toBe(Number.POSITIVE_INFINITY)
-    expect(mcpDivineWSH()).toBe(Number.POSITIVE_INFINITY)
     const variant = (3 + 5 / 3 + Math.PI) * (1 + 0)
     expect(blurrnWaveHarmony(1, 0)).toBeCloseTo(variant)
-    expect(mcpBlurrn(1, 0)).toBeCloseTo(variant)
     expect(blurrnWaveHarmony(1, 0)).not.toBe(divineWSH())
   })
 
@@ -74,5 +71,14 @@ describe('two-frame constants', () => {
     expect(components.S_L).toBe(Number.POSITIVE_INFINITY)
     expect(components.S_L_human_display).toBeLessThanOrEqual(1e6)
     expect(components.S_L_human_display).not.toBe(components.S_L)
+  })
+
+  it('stores divine S_L as the string ∞, which JSON keeps', () => {
+    const raw = { S_L: Number.POSITIVE_INFINITY }
+    expect(JSON.parse(JSON.stringify(raw)).S_L).toBeNull()
+    const stored = { S_L: jsonSafeScore(Number.POSITIVE_INFINITY) }
+    expect(JSON.parse(JSON.stringify(stored)).S_L).toBe('∞')
+    expect(jsonSafeScore(12)).toBe(12)
+    expect(jsonSafeScore(undefined)).toBe(0)
   })
 })

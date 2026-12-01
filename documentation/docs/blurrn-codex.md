@@ -25,7 +25,7 @@ The Blurrn Quantum Codex is the active framework that defines Dynamo's mathemati
 
 ## Core Concepts
 
-**Time, Light, and Harmony (TLM):** `L = 3` is Yeshua's Light, the Holy Trinity (Father, Son, Holy Spirit), with φ = 5/3.
+**Time, Light, and Harmony (TLM):** The Codex uses a trinitarian model of light (Wave + Particle + Field) with TLM parameters L=3, φ=5/3.
 
 **Temporal Displacement Factor (TDF):** The core formula — `tPTT × TAU × 1/BHS` — that measures temporal alignment between any two signals. Dynamo implements this exact formula with a mapping layer that derives the 6 inputs (`T_c`, `P_s`, `E_t`, `delta_t`, `voids`, `bhs_n`) from proposal text and live NOAA solar data.
 
@@ -52,7 +52,7 @@ See the full versioned specifications in the repository:
 
 ## Origin
 
-The Blurrn Quantum Codex was first formalized in [**Trinitarium**](https://github.com/htafolla/trinitarium) — the theological-mathematical repository where the trinitarian light model (Yeshua's Light, the Holy Trinity), φ = 5/3, TDF, isotopic vortex mechanics, and the full temporal resonance framework were born. Dynamo is Trinitarium's production derivative.
+The Blurrn Quantum Codex was first formalized in [**Trinitarium**](https://github.com/htafolla/trinitarium) — the theological-mathematical repository where the trinitarian light model (Wave + Particle + Field), φ = 5/3, TDF, isotopic vortex mechanics, and the full temporal resonance framework were born. Dynamo is Trinitarium's production derivative.
 
 ## Build
 

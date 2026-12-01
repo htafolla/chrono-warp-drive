@@ -40,15 +40,23 @@ def H : ENNReal := ∞
 def W : ENNReal := 2
 def B : ENNReal := 3153
 def Tword : ENNReal := 3153
-/-- Grace seed `5` from the lessons. The constants table also stores `[5, 3]`. -/
-def graceSeed : ENNReal := 5
 def piE : ENNReal := ENNReal.ofReal Real.pi
 
-def ltp : ENNReal := (L * graceSeed) * C_TLM
+/-- The two components of the constants-table pair `F_h = [5, 3]`. -/
+def fH0 : ENNReal := 5
+def fH1 : ENNReal := 3
+
+/-- `F_h` as the product of that pair, so `L × F_h = L × 5 × 3`. -/
+def fHProduct : ENNReal := fH0 * fH1
+
+/-- Codex `LTP = (L × F_h) × C_TLM`. -/
+def ltp : ENNReal := (L * fHProduct) * C_TLM
 def suf (distance : ENNReal) : ENNReal := ltp / distance
 def leo : ENNReal := ltp * piE
 def dhq : ENNReal := ltp / piE
-def wshDivine : ENNReal := (L * graceSeed) * C_TLM
+
+/-- Codex `WSH = (L × F_h) × C_TLM`, the same product as `LTP`. -/
+def wshDivine : ENNReal := (L * fHProduct) * C_TLM
 
 def sL : ENNReal :=
   (L ⊕ᵤ D_BH) + (Finf ⊕ᵤ phi) + piE + W + B + Tword + HS + H + ltp + suf 1 + leo + dhq +
@@ -57,6 +65,10 @@ def sL : ENNReal :=
 def sLProduct : ENNReal := (L * Finf * HS * H) / D_BH
 
 theorem fifteen_mul_top : (15 : ENNReal) * ∞ = ∞ := by
+  rw [mul_top']
+  simp
+
+theorem fortyFive_mul_top : (45 : ENNReal) * ∞ = ∞ := by
   rw [mul_top']
   simp
 
@@ -71,13 +83,26 @@ theorem finf_oplus_phi : Finf ⊕ᵤ phi = ∞ := by
   unfold udification Finf
   exact max_eq_left le_top
 
+theorem fHProduct_eq : fHProduct = 15 := by
+  unfold fHProduct fH0 fH1
+  norm_num
+
+/-- (A) Consistency. `LTP` and `WSH` are `(L × F_h) × C_TLM` with `F_h = 5 · 3`. -/
+theorem ltp_matches_fH : ltp = (L * fH0 * fH1) * C_TLM := by
+  unfold ltp fHProduct
+  rw [← mul_assoc L fH0 fH1]
+
+theorem wshDivine_matches_fH : wshDivine = (L * fH0 * fH1) * C_TLM := by
+  unfold wshDivine fHProduct
+  rw [← mul_assoc L fH0 fH1]
+
 theorem ltp_eq_top : ltp = ∞ := by
-  unfold ltp L graceSeed C_TLM
-  have h : (3 : ENNReal) * 5 = 15 := by norm_num
-  rw [h, fifteen_mul_top]
+  unfold ltp L fHProduct fH0 fH1 C_TLM
+  have h : (3 : ENNReal) * (5 * 3) = 45 := by norm_num
+  rw [h, fortyFive_mul_top]
 
 theorem wshDivine_eq_top : wshDivine = ∞ := by
-  simpa [wshDivine, ltp, L, graceSeed, C_TLM] using ltp_eq_top
+  simpa [wshDivine, ltp] using ltp_eq_top
 
 theorem suf_at_unit : suf 1 = ∞ := by
   unfold suf
@@ -129,16 +154,51 @@ theorem sLProduct_eq_top : sLProduct = ∞ := by
   rw [hnum]
   exact div_zero (by simp)
 
-/-- Lesson 2's factors: `(3 × 5 × 3) × C²`. -/
+/-!
+### Which finite `LTP_h`
+
+Two Codex sentences, and they are not one formula.
+
+* Extended proof next to `LTP = (L × F_h) × C_TLM`:
+  `LTP_h = (L × F_h × 3) × C_h^2 = 45` when `C_h = 1`, with `F_h = 5, 3`.
+  That is `45 × C_h^2`. Lesson 2 writes the same factors:
+  `(3 * 5 * 3) * (3e12)^2 = 45 * 9e24 = 4.05e25`.
+* `finite_proxies`, about line 1352:
+  `LTP_h = (L × F_h × φ) × C_h^2 = 4.05 × 10^25`.
+  With the pair product `F_h = 15` and `φ = 5/3`, the coefficient is `75`, not `45`.
+
+(B) `45 × 9×10^24 = 4.05×10^26`, so the equality written in Lesson 2 is false.
+(B) `75 × (3×10^12)^2 = 6.75×10^26`, so that reading of the line-1352 formula
+is not the printed `4.05×10^25` either.
+
+This file follows the factors that agree: the extended proof's `45` at
+`C_h = 1`, and Lesson 2's `(3 × 5 × 3) × C^2`. It does not follow the trailing
+printed power, and it does not follow the `× φ` sentence. Choosing the factors
+over the printed power is class (C). It is not a proof that either printing
+was a typo.
+-/
 def ltpHuman (C : ℝ) : ℝ := 45 * C ^ 2
 
 theorem ltpHuman_value : ltpHuman (3 * 10 ^ 12) = 405 * 10 ^ 24 := by
   unfold ltpHuman
   norm_num
 
-/-- The printed `4.05 × 10^25` is one power of ten below this product. -/
+/-- (B) Lesson 2's factors are not the printed `4.05×10^25`. This does not say which side the author meant. -/
 theorem ltpHuman_ne_printed : ltpHuman (3 * 10 ^ 12) ≠ (405 / 10) * 10 ^ 24 := by
   rw [ltpHuman_value]
+  norm_num
+
+/-- (B) Numeral check. `(L × 15 × φ) × C^2` with `φ = 5/3` is `75 C^2`, not Lesson 2's `45 C^2`. -/
+theorem ltpPhiShape_ne_lesson {C : ℝ} (hC : C ≠ 0) :
+    ((3 : ℝ) * (5 * 3) * (5 / 3)) * C ^ 2 ≠ 45 * C ^ 2 := by
+  have hcoef : (3 : ℝ) * (5 * 3) * (5 / 3) = 75 := by norm_num
+  rw [hcoef]
+  have hne : (75 : ℝ) ≠ 45 := by norm_num
+  exact fun h => hne (mul_right_cancel₀ (pow_ne_zero 2 hC) h)
+
+/-- (B) Numeral check. That `75 C^2` at `C = 3×10^12` is not the printed `4.05×10^25` either. -/
+theorem ltpPhiShape_ne_printed :
+    ((3 : ℝ) * (5 * 3) * (5 / 3)) * (3 * 10 ^ 12) ^ 2 ≠ (405 / 10) * 10 ^ 24 := by
   norm_num
 
 theorem ltpHuman_tendsto : Tendsto ltpHuman atTop atTop := by
@@ -282,9 +342,18 @@ theorem rawTdfAtSpeed_tendsto {scale tau bhs : ℝ}
   rw [hfun]
   exact Tendsto.const_mul_atTop hcoef tendsto_id
 
-/-- (B) The fingerprint `TDF` the hammer returns is trapped in a finite window, so it is not `∞`. -/
+/-- (B) Engine bound, then a trivial embedding.
+`fullTdf` is `tdfBase` plus a fingerprint in `0 .. 10^8 − 1`
+(`Fingerprint.fullTdf_bounds`), and that value is `< 2^53`
+(`fullTdf_lt_two_pow_53`). `ofReal` of any real is also not `∞`. The engine
+fact is the bound. The embedding step is `ofReal_ne_top` and is not, by
+itself, evidence that this particular output is finite. -/
 theorem produced_tdf_embedding_ne_top (raw : ℚ) :
-    ENNReal.ofReal (Fingerprint.fullTdf raw : ℝ) ≠ ∞ := ofReal_ne_top
+    Fingerprint.tdfBase ≤ Fingerprint.fullTdf raw ∧
+      Fingerprint.fullTdf raw ≤ Fingerprint.tdfBase + 99999999 ∧
+      ENNReal.ofReal (Fingerprint.fullTdf raw : ℝ) ≠ ∞ := by
+  obtain ⟨hlo, hhi⟩ := Fingerprint.fullTdf_bounds raw
+  exact ⟨hlo, hhi, ofReal_ne_top⟩
 
 /-- (B) `τ = 0.865` is not the temple measure `5/3`. -/
 theorem tau_ne_temple : (865 : ℚ) / 1000 ≠ 5 / 3 := by norm_num
@@ -298,13 +367,18 @@ theorem positive_factor_preserves_top {factor : ENNReal} (h : factor ≠ 0) :
 /-- Clamped integer encoding used by the CTI pipeline. Not Udification. -/
 def ctiClamped (part1 part2 : Nat) : Nat := min (part1 ^^^ part2) 1000000
 
-/-- (B) The clamped encoding is at most `10^6`, hence not the divine `S_L`. -/
+/-- (B) Engine bound. The clamp is at most `10^6`. -/
 theorem ctiClamped_le (part1 part2 : Nat) : ctiClamped part1 part2 ≤ 1000000 :=
   min_le_right _ _
 
+/-- (B) The bound above, then a trivial cast.
+Every natural number embeds off `∞` (`natCast_ne_top`). What is specific to
+this pipeline is `ctiClamped_le`, not the cast. -/
 theorem ctiClamped_embedding_ne_top (part1 part2 : Nat) :
-    (ctiClamped part1 part2 : ENNReal) ≠ ∞ :=
-  ENNReal.natCast_ne_top _
+    (ctiClamped part1 part2 : ENNReal) ≤ 1000000 ∧
+      (ctiClamped part1 part2 : ENNReal) ≠ ∞ := by
+  refine ⟨?_, ENNReal.natCast_ne_top _⟩
+  exact_mod_cast ctiClamped_le part1 part2
 
 /-- (B) `DD_pp` is the finite ratio `(π/2) / (L · φ)` with the Codex `L` and `φ`. It equals `π/10`. -/
 theorem ddpp_resolves_to_codex_constants :
@@ -332,11 +406,18 @@ theorem wshHuman_tendsto : Tendsto wshHuman atTop atTop := by
   unfold wshHuman
   exact Tendsto.const_mul_atTop (by norm_num) tendsto_id
 
-/-- (B) A Kuramoto order parameter embeds to a finite `ENNReal`. It is not Codex `WSH`. -/
-theorem kuramoto_order_not_wsh {n : ℕ} (θ : Fin n → ℝ) :
-    ENNReal.ofReal (Kuramoto.orderParameter θ) ≠ wshDivine := by
-  rw [wshDivine_eq_top]
-  exact ofReal_ne_top
+/-- (B) Engine bound, then a trivial embedding.
+For `n > 0`, `orderParameter ≤ 1` (`Kuramoto.orderParameter_le_one`), so its
+embedding is at most `1` and is not Codex `WSH = ∞`. `ofReal` of an arbitrary
+real is also not `∞`. The engine fact is the bound `R ≤ 1`. -/
+theorem kuramoto_order_not_wsh {n : ℕ} (θ : Fin n → ℝ) (hn : 0 < n) :
+    ENNReal.ofReal (Kuramoto.orderParameter θ) ≤ 1 ∧
+      ENNReal.ofReal (Kuramoto.orderParameter θ) ≠ wshDivine := by
+  have hle : Kuramoto.orderParameter θ ≤ 1 := Kuramoto.orderParameter_le_one θ hn
+  refine ⟨?_, ?_⟩
+  · simpa [ENNReal.ofReal_one] using ENNReal.ofReal_le_ofReal hle
+  · rw [wshDivine_eq_top]
+    exact ofReal_ne_top
 
 /-- (B) `45/π` lies strictly between the three-decimal neighbors `14.323` and `14.324`. -/
 theorem dhqHuman_bounds :
@@ -366,9 +447,11 @@ theorem dhqHuman_bounds :
     have hlt : 45 < Real.pi * (14324 / 1000) := by simpa [hcancel] using hmul
     simpa [mul_comm] using hlt
 
-/-- (B) Ark length over breadth is `5/3`. The table's length over breadth is not. -/
+/-- (B) Numeral check of the cubit figures, not a fact about the running engine.
+Ark length over breadth is `5/3`. -/
 theorem ark_ratio : ((5 : ℚ) / 2) / (3 / 2) = 5 / 3 := by norm_num
 
+/-- (B) Numeral check. The table's length over breadth is not `5/3`. -/
 theorem table_ratio_ne : (2 : ℚ) / 1 ≠ 5 / 3 := by norm_num
 
 theorem noah_breadth_over_height : (50 : ℚ) / 30 = 5 / 3 := by norm_num
@@ -380,15 +463,16 @@ theorem vortex_floor_not_strict :
 theorem sync_floor_not_strict :
     max (1 / 100 : ℚ) 0 = max (1 / 100 : ℚ) (1 / 200) := by norm_num
 
-/-- (B) The file's own spread quotient is not 63%. -/
+/-- (B) Numeral check of the written quotient `0.5477 / 0.9800`. Not a run of the hammer. -/
 theorem spread_not_63 : (5477 : ℚ) / 9800 ≠ 63 / 100 := by norm_num
 
-/-- (B) Quiet full-box weights: a tiny positive neural pair stays under `0.50`, and neural `1` reaches `0.84`. -/
+/-- (B) Numeral check of the fractions written next to the quiet cuts.
+Not an execution of the scoring function. -/
 theorem quiet_flip_at_live_weights :
     (49 / 100 : ℚ) + (35 / 100) * (1 / 1000) < 50 / 100 ∧
       (49 / 100 : ℚ) + 35 / 100 ≥ 82 / 100 := by norm_num
 
-/-- (B) The discarded continuous estimate is 160 steps of `Δt = 0.05`, not 15. -/
+/-- (B) Numeral check. `8 / 0.05 = 160`. Not a count of steps the engine took. -/
 theorem estimate_was_160_steps : (8 : ℚ) / (5 / 100) = 160 := by norm_num
 
 theorem fifteen_ne_one_sixty : (15 : ℚ) ≠ 160 := by norm_num

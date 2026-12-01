@@ -18,6 +18,17 @@ export function divineSL(): number {
 }
 
 /**
+ * A value that survives `JSON.stringify`. `Infinity` becomes `null` in JSON,
+ * which is how a divine `S_L` was stored. The string `∞` is the explicit form.
+ */
+export function jsonSafeScore(value: number | undefined): number | string {
+  if (value === Number.POSITIVE_INFINITY) return '∞'
+  if (value === Number.NEGATIVE_INFINITY) return '-∞'
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0
+  return value
+}
+
+/**
  * Human-frame display proxy. A finite number for a screen.
  * Not S_L, and not evidence about the divine frame.
  */
