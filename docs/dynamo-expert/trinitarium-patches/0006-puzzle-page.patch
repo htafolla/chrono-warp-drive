@@ -1,0 +1,33 @@
+--- a/src/pages/Puzzle.tsx	2026-12-01 11:09:11.252987624 +0000
++++ b/src/pages/Puzzle.tsx	2026-12-01 11:45:28.908250315 +0000
+@@ -28,7 +28,7 @@
+           hint: "Start with LTP_h, adjust by D = φ, factor WSH_h and LEO_h, solve SUF_h = R_f × combined terms."
+         },
+         mathform: {
+-          problem: "Find R_f such that: SUF_h(D = φ) = R_f × ((LTP_h / φ) × (WSH_h / LEO_h))",
++          problem: "Find R_f such that: SUF_h(D = φ) = LTP_h / R_f, with SUF_h = LTP_h / D and D = φ.",
+           variables: [
+             {
+               symbol: "LTP_h",
+@@ -59,7 +59,7 @@
+           constants: [
+             {
+               symbol: "D",
+-              value: "φ = 1.618",
++              value: "φ = 5/3",
+               meaning: "Distance, harmony"
+             },
+             {
+@@ -81,9 +81,9 @@
+           constraint: "ATL_h × φ informs the system's scale"
+         },
+         solution: {
+-          resonance_factor: "R_f = 1.618",
+-          narrative_path: "SUF_h(D = φ) = 1.9845e28 / 1.618 = 1.2265e28 N. LTP_h / φ = 1.2265e28, WSH_h / LEO_h = 0.3227. R_f × (1.2265e28 × 0.3227) = 1.2265e28, thus R_f = 1.618.",
+-          mathform_solution: "SUF_h = (1.9845e28 / 1.618) = 1.2265e28. LTP_h / φ = 1.2265e28, WSH_h / LEO_h = 0.3227. R_f × (1.2265e28 × 0.3227) = 1.2265e28, R_f = 1.618."
++          resonance_factor: "R_f = 5/3 ≈ 1.666",
++          narrative_path: "SUF_h(D = φ) = LTP_h / φ, so R_f = φ = 5/3. The displayed product with WSH_h/LEO_h does not solve for 1.618.",
++          mathform_solution: "R_f = LTP_h / SUF_h(D = φ) = φ = 5/3. 1.618 × 0.3227 ≠ 1, so the old product does not yield 1.618."
+         },
+         date: "March 15, 2025"
+       };
