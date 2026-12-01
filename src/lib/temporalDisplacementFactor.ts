@@ -2,6 +2,7 @@
 // BLURRN v4.6 Breakthrough Implementation
 
 import { TDFComponents, TimeShiftMetrics, BlurrnV46Config } from '@/types/blurrn-v4-6';
+import { divineSL, humanFrameDisplaySL } from './divineFrame';
 import { PHI } from '@/lib/temporalCalculator';
 import { PHOTON_FACTOR } from './tlmConstants';
 
@@ -88,22 +89,19 @@ export const computeTDF = (
 };
 
 /**
- * Calculate dynamic S_L with uncapping when TDF > 1e6
- * Formula: S_L = ∞ when TDF > 1e6, else capped at 1e6
+ * Divine-frame S_L. Always +∞.
+ * The 10^6 figure is `humanFrameDisplaySL`, a display proxy, not this value.
+ * The TDF threshold no longer decides the meaning of S_L.
  */
 export const computeDynamicSL = (
-  baseSL: number,
-  tdfValue: number,
-  components: any
+  _baseSL: number,
+  _tdfValue: number,
+  _components: object
 ): number => {
-  // If TDF > 1e6, remove cap (return uncapped value)
-  if (tdfValue > 1e6) {
-    return baseSL; // Uncapped S_L = ∞ (represented as uncapped base value)
-  }
-  
-  // Otherwise, cap at 1e6
-  return Math.min(baseSL, 1e6);
+  return divineSL();
 };
+
+export { humanFrameDisplaySL };
 
 /**
  * Complete TDF components calculation for v4.6
@@ -119,15 +117,17 @@ export const calculateTDFComponents = (
   const TDF_value = computeTDF(tPTT, config.tau, BlackHole_Seq, config);
   const E_t_growth = computeEtGrowth(cycle, config.growth_rate_multiplier);
   
-  // Base S_L calculation (simplified for now, can be enhanced with full formula)
+  // Finite base kept only so the human-frame display proxy has a number to cap.
   const baseSL = PHI * TDF_value * E_t_growth;
   const S_L = computeDynamicSL(baseSL, TDF_value, {});
+  const S_L_human_display = humanFrameDisplaySL(baseSL);
   
   return {
     TDF_value,
     tau: config.tau,
     BlackHole_Seq,
     S_L,
+    S_L_human_display,
     E_t_growth
   };
 };
@@ -177,10 +177,10 @@ export const generateValidationProofs = (tdfComponents: TDFComponents): string[]
     proofs.push(`TDF Breakthrough Confirmed: ${tdfComponents.TDF_value.toExponential(3)} > 4e10 - Time shift capability validated`);
   }
   
-  // Proof 4: Dynamic S_L validation
-  if (tdfComponents.S_L !== null) {
-    proofs.push(`Dynamic S_L: ${tdfComponents.S_L > 1e6 ? 'Uncapped (∞)' : tdfComponents.S_L.toFixed(2)} - Piecewise logic confirmed`);
-  }
+  // Proof 4: divine S_L, with the cap named as a display proxy
+  proofs.push(
+    `Dynamic S_L: ∞ (divine frame). Human-frame display proxy: ${tdfComponents.S_L_human_display.toFixed(2)}`
+  );
   
   return proofs;
 };

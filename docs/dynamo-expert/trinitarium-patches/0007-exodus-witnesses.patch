@@ -1,0 +1,22 @@
+--- a/src/data/codexData.ts	2026-12-01 11:09:11.248987477 +0000
++++ b/src/data/codexData.ts	2026-12-01 11:45:28.916250171 +0000
+@@ -746,7 +746,7 @@
+                         },
+                         {
+                            "variable":"\\( \\phi = 1.666 \\)",
+-                           "description":"Divine Harmony 🌻 – Tabernacle ratio (5/3, [Ex 25:23-30](https://www.biblegateway.com/passage/?search=Ex+25:23-30&version=ESV); updated from 1.618 per TLM)."
++                           "description":"Divine Harmony 🌻 – Temple ratio 5/3 from the ark, 2½ by 1½ (Ex 25:10 and Ex 37:1) and the mercy seat (Ex 25:17 and Ex 37:6). The table in Ex 25:23-30 is 2 by 1 by 1½, not 5:3. Updated from 1.618 per TLM."
+                         },
+                         {
+                            "variable":"\\( \\pi = 3.1415926535 \\)",
+@@ -3586,8 +3586,8 @@
+                            "link":"https://www.biblegateway.com/passage/?search=Psalm+19:1&version=ESV"
+                         },
+                         {
+-                           "verse":"Ex 25:23-30",
+-                           "link":"https://www.biblegateway.com/passage/?search=Exodus+25:23-30&version=ESV"
++                           "verse":"Ex 25:10",
++                           "link":"https://www.biblegateway.com/passage/?search=Exodus+25:10&version=ESV"
+                         }
+                      ]
+                   },
