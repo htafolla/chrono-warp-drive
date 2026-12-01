@@ -76,6 +76,35 @@ theorem factor_pos_of_nonneg {δ : ℝ} (hδ : 0 ≤ δ) : 0 < factor δ := by
   unfold factor tau photon
   positivity
 
+/-- (B) If `δ ≥ -1`, the factor sits at least `1 − τ·(4/9)` above zero's neighbor.
+`τ·(4/9) = 0.865·4/9 < 1`, so the floor itself is positive. -/
+theorem factor_lower_of_ge_neg_one {δ : ℝ} (hδ : -1 ≤ δ) :
+    1 - tau * photon ≤ factor δ := by
+  unfold factor
+  have hcoef : 0 ≤ tau * photon := mul_nonneg tau_pos.le photon_pos.le
+  have hmul : (-1) * (tau * photon) ≤ δ * (tau * photon) :=
+    mul_le_mul_of_nonneg_right hδ hcoef
+  have hcomm : tau * δ * photon = δ * (tau * photon) := by ring
+  linarith [hmul, hcomm]
+
+theorem factor_floor_pos : 0 < 1 - tau * photon := by
+  unfold tau photon
+  norm_num
+
+/-- (B) `δ ≥ -1` is enough for a positive factor. The engine's reported
+sample, about `−0.947` to `0.997`, lies inside this hypothesis
+(`sampled_delta_inside_hypothesis`). The count of negative samples is not
+proved here. -/
+theorem factor_pos_of_delta_ge_neg_one {δ : ℝ} (hδ : -1 ≤ δ) : 0 < factor δ := by
+  have hlow := factor_lower_of_ge_neg_one hδ
+  linarith [hlow, factor_floor_pos]
+
+/-- (B) Numeral check. The reported sample endpoints satisfy `-1 ≤ δ ≤ 1`. -/
+theorem sampled_delta_inside_hypothesis :
+    -1 ≤ (-947 / 1000 : ℝ) ∧ (-947 / 1000 : ℝ) ≤ (997 / 1000 : ℝ) ∧
+      (997 / 1000 : ℝ) ≤ 1 := by
+  norm_num
+
 theorem gamma_sqrt_pos {C v : ℝ} (hC : 0 < C) (hv0 : 0 ≤ v) (hv : v < C) :
     0 < 1 - v ^ 2 / C ^ 2 := by
   have hsq : 0 < C ^ 2 := by positivity
@@ -106,19 +135,21 @@ theorem gamma_zero {C : ℝ} (_hC : 0 < C) : gamma C 0 = 1 := by
   unfold gamma
   simp [Real.sqrt_one]
 
-/-- (B) When `Δ ≥ 0`, the coupling factor is positive. The precise condition
-used below is `factor δ > 0`, which `Δ ≥ 0` supplies because `τ > 0` and `4/9 > 0`. -/
+/-- (B) `Δ ≥ 0` still makes the factor positive. It is the special case of
+`factor_pos_of_delta_ge_neg_one`. The engine's `Δ` is often negative, so the
+monotonicity theorem below does not assume this. -/
 theorem factor_pos_of_delta_nonneg {δ : ℝ} (hδ : 0 ≤ δ) : 0 < factor δ :=
   factor_pos_of_nonneg hδ
 
-/-- (B) Anchored proper time is non-decreasing in the wall step when `Δ ≥ 0`
-and `0 ≤ v < C`. The precise condition is `Δt ≥ 0` and `factor δ > 0`. -/
+/-- (B) Anchored proper time is non-decreasing in the wall step when
+`-1 ≤ δ` and `0 ≤ v < C`. Then `factor δ ≥ 1 − τ·(4/9) > 0`.
+A hypothesis `δ ≥ 0` would miss the states whose `Δ` is negative. -/
 theorem anchored_nondecreasing {tPrev Δt C v δ : ℝ}
-    (hC : 0 < C) (hv0 : 0 ≤ v) (hv : v < C) (hΔt : 0 ≤ Δt) (hδ : 0 ≤ δ) :
+    (hC : 0 < C) (hv0 : 0 ≤ v) (hv : v < C) (hΔt : 0 ≤ Δt) (hδ : -1 ≤ δ) :
     tPrev ≤ anchored tPrev Δt C v δ := by
   unfold anchored
   have hstep : 0 ≤ Δt * factor δ / gamma C v := by
-    positivity [factor_pos_of_nonneg hδ, gamma_pos hC hv0 hv]
+    positivity [factor_pos_of_delta_ge_neg_one hδ, gamma_pos hC hv0 hv]
   linarith
 
 /-- (B) At `v = 0` and `Δ = 0` the anchored step is the wall step.
@@ -200,7 +231,9 @@ theorem gamma_tendsto_approach {C : ℝ} (hC : 0 < C) :
   filter_upwards [hlower B, hmem] with ε hlow hε
   exact le_trans hlow (gamma_approach_lower hC hε.1 hε.2)
 
-/-- (B) and the `ENNReal` form of the same limit: `ofReal γ → ∞` as `v → C⁻`. -/
+/-- (A) Consistency. `ENNReal.ofReal` of this `γ` tends to `⊤` as `v → C⁻`.
+The real limit is `gamma_tendsto_approach`, class (B). Reading the divergence
+as the Codex infinity is the carrier chosen for this layer, not a measurement. -/
 theorem gamma_ennreal_tendsto {C : ℝ} (hC : 0 < C) :
     Tendsto (fun ε => ENNReal.ofReal (gamma C (C - ε)))
       (nhdsWithin (0 : ℝ) (Set.Ioi 0)) (nhds (⊤ : ENNReal)) :=

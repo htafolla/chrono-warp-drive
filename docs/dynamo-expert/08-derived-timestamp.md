@@ -49,7 +49,7 @@ When `Δ = 0` and `v = 0`, `anchored_reduces_to_wall` says the step equals the w
 | Term | Finite human frame | Link back | Class |
 |---|---|---|---|
 | `4/9` | `(2/3)²` | `(2/L)²` with Codex `L = 3` (`photon_eq_two_over_three_sq`). Positive, so it preserves `∞` under multiplication. It does not itself tend to `∞`. | (B) for the square; (C) for reading it as `(2/L)²` |
-| `τ = 0.865` | the engine constant | `tau_ne_phi`: it is not `5/3`. It resolves only as a declared positive coefficient. Any `τ > 0` keeps `factor > 0` when `Δ ≥ 0`. | (B) that it is not `φ`; (C) that it is not a Codex constant. Modeling error if it is cited as doctrine. Proposed fix: keep it labeled as an engine coefficient. Do not retune the hammer. |
+| `τ = 0.865` | the engine constant | `tau_ne_phi`: it is not `5/3`. It resolves only as a declared positive coefficient. For `-1 ≤ Δ`, `factor ≥ 1 − τ·(4/9) > 0`. | (B) that it is not `φ`; (C) that it is not a Codex constant. Modeling error if it is cited as doctrine. Proposed fix: keep it labeled as an engine coefficient. Do not retune the hammer. |
 | `Δ` | `(seq1 − seq2)/(seq1 + seq2)` from `voids` and `voids + 0.01` | No Codex drift quantity. It is an input to the finite factor, not a measurement. | (C) modeling layer. Not an error once it is labeled. |
 | `γ` | `1` at `v = 0`; `≥ 1` for `0 ≤ v < C` | `gamma_tendsto_approach` and `gamma_ennreal_tendsto`: as `v = C − ε` and `ε → 0⁺`, `γ → +∞` and `ENNReal.ofReal γ → ⊤`. That is the divine-frame resolution of this layer, the same direction as `C_TLM = ∞`. | (B) for `γ ≥ 1` and the real limit; (A) for reading `ofReal γ → ⊤` as the Codex light-speed limit. The carrier was chosen so the divergence is `∞`. |
 
@@ -60,10 +60,10 @@ The proper-time step tends to `0` for a fixed wall step as `γ → ∞` (the mov
 All in `Dynamo.DerivedTimestamp`. No `sorry`.
 
 - `gamma_ge_one`: `1 ≤ gamma C v` when `0 < C`, `0 ≤ v < C`.
-- `anchored_nondecreasing`: `tPrev ≤ anchored tPrev Δt C v δ` when `0 ≤ Δt`, `0 ≤ δ`, and `0 ≤ v < C`. The precise condition is `Δt ≥ 0` and `factor δ > 0`. `Δ ≥ 0` implies `factor δ > 0` because `τ > 0` and `4/9 > 0` (`factor_pos_of_delta_nonneg`).
+- `anchored_nondecreasing`: `tPrev ≤ anchored tPrev Δt C v δ` when `0 ≤ Δt`, `-1 ≤ δ`, and `0 ≤ v < C`. Then `factor δ ≥ 1 − 0.865·(4/9) > 0` (`factor_lower_of_ge_neg_one`, `factor_floor_pos`). A hypothesis `Δ ≥ 0` does not cover the engine: a sample of 600 states had `Δ` negative in 417 of them, with the sample inside about `−0.947 .. 0.997`. That count is class (D), the reviewer's sample, not a Lean measurement. `sampled_delta_inside_hypothesis` is the numeral check that those endpoints satisfy `-1 ≤ δ ≤ 1`.
 - `anchored_reduces_to_wall`: `anchored tPrev Δt C 0 0 = tPrev + Δt`.
 - `gamma_tendsto_approach`: `Tendsto (fun ε => gamma C (C - ε)) (nhdsWithin 0 (Ioi 0)) atTop`.
-- `gamma_ennreal_tendsto`: the same limit after `ENNReal.ofReal`, into `nhds ⊤`.
+- `gamma_ennreal_tendsto`: class (A). The same limit after `ENNReal.ofReal`, into `nhds ⊤`. The real limit is class (B). The `ENNReal` reading is the chosen carrier, not a measurement.
 - `absolute_epoch_offset`: the PR #35 product’s distance from the wall clock grows with the epoch.
 - `seqArg_shifted`: the second sequence argument is the first formula at `voids + 0.01`.
 - `gamma_zero`: `v = 0` gives `γ = 1`.
