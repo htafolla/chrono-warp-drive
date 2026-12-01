@@ -8,6 +8,7 @@ import {
   getPrivateKey,
   persistContainerToChain,
   prepareChainStore,
+  withChainWriteLock,
 } from './contractClient.js'
 import type { ContainerVortex } from './temporalContainer.js'
 import { getRedisClient } from '../pubsub.js'
@@ -55,8 +56,8 @@ export interface ChainExecutor {
   chainCalls: number
   keyReads: number
   readContainerExact(containerId: string): Promise<RegistryContainer | null>
-  persistStoredContainer(container: ContainerVortex): Promise<{ txHash: string }>
-  persistGovernedContainer(container: ContainerVortex): Promise<{ txHash: string }>
+  persistStoredContainer(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }>
+  persistGovernedContainer(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }>
   mintRegistered(input: {
     to: string
     containerId: string
@@ -292,28 +293,28 @@ class LiveChainExecutor implements ChainExecutor {
     }
   }
 
-  async persistGovernedContainer(container: ContainerVortex): Promise<{ txHash: string }> {
+  async persistGovernedContainer(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }> {
     this.keyReads += 1
     this.chainCalls += 1
     return persistContainerToChain(container)
   }
 
-  async persistStoredContainer(container: ContainerVortex): Promise<{ txHash: string }> {
+  async persistStoredContainer(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }> {
     const { walletClient, publicClient, account } = this.wallet()
     this.chainCalls += 1
-    const prepared = await prepareChainStore(container, publicClient)
-    const regNonce = await publicClient.getTransactionCount({ address: account.address, blockTag: 'pending' })
-    const txHash = await withWriteLock(async () => {
-      return writeOnChain(walletClient, {
+    return withChainWriteLock(async () => {
+      const prepared = await prepareChainStore(container, publicClient)
+      const regNonce = await publicClient.getTransactionCount({ address: account.address, blockTag: 'pending' })
+      const txHash = await writeOnChain(walletClient, {
         address: CONTRACT_ADDRESS,
         abi: prepared.abi as Abi,
         functionName: 'storeContainer',
         nonce: regNonce,
         args: prepared.args,
       })
+      await publicClient.waitForTransactionReceipt({ hash: txHash })
+      return { txHash, container: prepared.container }
     })
-    await publicClient.waitForTransactionReceipt({ hash: txHash })
-    return { txHash }
   }
 
   async mintRegistered(input: {

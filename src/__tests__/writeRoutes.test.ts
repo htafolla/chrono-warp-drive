@@ -124,16 +124,21 @@ class StubChain implements ChainExecutor {
     return this.containers.get(containerId.toLowerCase()) ?? null
   }
 
-  async persistStoredContainer(): Promise<{ txHash: string }> {
+  relinked: ContainerVortex | null = null
+  seenPersists: ContainerVortex[] = []
+
+  async persistStoredContainer(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }> {
     this.keyReads += 1
     this.chainCalls += 1
     this.persists += 1
-    return { txHash: '0x' + 'ab'.repeat(32) }
+    this.seenPersists.push(container)
+    return { txHash: '0x' + 'ab'.repeat(32), container: this.relinked ?? container }
   }
 
   persistError: Error | null = null
 
-  async persistGovernedContainer(): Promise<{ txHash: string }> {
+  async persistGovernedContainer(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }> {
+    this.seenPersists.push(container)
     if (this.persistError) {
       const error = this.persistError
       this.persistError = null
@@ -142,7 +147,7 @@ class StubChain implements ChainExecutor {
     this.keyReads += 1
     this.chainCalls += 1
     this.persists += 1
-    return { txHash: '0x' + 'cd'.repeat(32) }
+    return { txHash: '0x' + 'cd'.repeat(32), container: this.relinked ?? container }
   }
 
   async mintRegistered(input: {
