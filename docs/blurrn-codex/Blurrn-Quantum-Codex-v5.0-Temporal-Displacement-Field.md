@@ -1,8 +1,5 @@
 # Blurrn Quantum Codex v5.0 — Temporal Displacement Field
 
-
-> **What is proved.** `L = 3` and `φ = 5/3` are exact. With those values, `DD_pp = π/10` and, when chlorophyll absorption is 1, `P_s = 50/(3π)`. Claims that set `S_L` or `C_TLM` equal to infinity, that apply `⊕` to real TDF terms (including CTI), or that quote a fit from a private proposal set are interpretations or empirical notes, not theorems. A neural embedding is a learned model, not a closed form.
-
 **Version:** v5.0 (Draft Specification)  
 **Author:** @blaze0x1  
 **Status:** Specification — Not yet implemented  
@@ -208,7 +205,7 @@ This addresses the fundamental limitation of v4.9: we chose weights empirically 
 
 **Current (v4.9):** Weights are decimal (0.15, 0.20, 0.175).
 
-**Proposed (v5.0):** φ-harmonic weight structure where the ratios between dimension weights follow φ = 5/3:
+**Proposed (v5.0):** φ-harmonic weight structure where the ratios between dimension weights follow φ = 1.666:
 
 ```
 neural_total = φ³ / (φ³ + φ² + φ + 1) ≈ 0.38
@@ -247,7 +244,7 @@ This would give neural dimensions ~38%, phase ~28%, and physical floor ~34% — 
 │  │           28-BAND TEMPORAL BOX                          │  │
 │  │  12 EM bands (UV-C → IR-B) + 16 neural virtual bands   │  │
 │  │                                                        │  │
-│  │  Codex TDF (tPTT × TAU × 1/BHS) ─ φ = 5/3          │  │
+│  │  Codex TDF (tPTT × TAU × 1/BHS) ─ φ = 1.666          │  │
 │  │  Kuramoto N=3 (K=0.5, φ_dark=π/6, 20 steps)           │  │
 │  │  Isotopic vortexes (C-12 vs C-14)                      │  │
 │  │  6D Composite: proximity+phase+vortex+sync+nProx+nVtx  │  │

@@ -1,8 +1,5 @@
 # Blurrn Quantum Codex v4.9 — Neural Quantum Realms & 6D Temporal Box
 
-
-> **What is proved.** `L = 3` and `φ = 5/3` are exact. With those values, `DD_pp = π/10` and, when chlorophyll absorption is 1, `P_s = 50/(3π)`. Claims that set `S_L` or `C_TLM` equal to infinity, that apply `⊕` to real TDF terms (including CTI), or that quote a fit from a private proposal set are interpretations or empirical notes, not theorems. A neural embedding is a learned model, not a closed form.
-
 **Version:** v4.9  
 **Author:** @blaze0x1  
 **Status:** Production — Deployed at mcp-production-80e2.up.railway.app  
@@ -153,9 +150,9 @@ Measures dimension alignment independent of oscillation pattern. Spread: 0.62–
 
 ---
 
-## φ = 5/3 in v4.9
+## φ = 1.666 in v4.9
 
-The Temple Measure φ = 5/3 is **unchanged** and fully active in all physics layers:
+The Temple Measure φ = 1.666 is **unchanged** and fully active in all physics layers:
 
 | Layer | Formula | Usage |
 |-------|---------|-------|
@@ -163,7 +160,7 @@ The Temple Measure φ = 5/3 is **unchanged** and fully active in all physics lay
 | Black Hole Sequence | `bhs(voids, n) = ((L × voids) × PHI^n) % π` | Generates isotopic containment |
 | Wave Propagation | `amplitude × sin(2πx/λ − 2π × FREQ × (t × PHI^n) + φDynamic)` | Temporal modulation |
 | Temporal Signal | `tdfValue × PHI` for cascade, `tdfValue % sqrt(PHI)` for reduction | Signal processing |
-| Neural Fusion | `PHI = 5/3` present as scaling constant | Embedding generation |
+| Neural Fusion | `PHI = 1.666` present as scaling constant | Embedding generation |
 
 The 6D weights (0.15/0.20/0.15/0.15/0.175/0.175) are **scoring coefficients** — they decide how much each dimension contributes to the final verdict. They are not part of the physics. φ drives the physics. The weights drive the aggregation.
 

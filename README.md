@@ -30,6 +30,8 @@ Dynamo produces: *"This happened at this solar moment, and here is cryptographic
 
 **Blurrn Quantum Codex:** The [versioned specifications](docs/blurrn-codex/) of the theoretical temporal physics framework that Dynamo implements — TLM, TDF, isotopic vortex mechanics, Kuramoto phase coupling, and Neural Quantum Realms.
 
+**Lean checker:** A parallel track in [`lean/`](lean/README.md). It does not replace the Codex. [lean/RECONCILIATION.md](lean/RECONCILIATION.md) lists each Codex and handwritten-proof claim the checker touched, and the status of that check.
+
 ## Quick Start
 
 ```sh

@@ -1,8 +1,5 @@
 # Blurrn Quantum Codex
 
-
-> **What is proved.** `L = 3` and `φ = 5/3` are exact. With those values, `DD_pp = π/10` and, when chlorophyll absorption is 1, `P_s = 50/(3π)`. Claims that set `S_L` or `C_TLM` equal to infinity, that apply `⊕` to real TDF terms (including CTI), or that quote a fit from a private proposal set are interpretations or empirical notes, not theorems. A neural embedding is a learned model, not a closed form.
-
 Versioned specifications of the Blurrn Quantum Codex — the theoretical temporal physics framework that defines the TLM (Trinitarian Light Mathematics), TDF (Temporal Displacement Factor), isotopic vortex mechanics, Kuramoto phase coupling, and Neural Quantum Realms that power Dynamo.
 
 | Document | Version | Description |

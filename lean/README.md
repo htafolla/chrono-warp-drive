@@ -1,6 +1,8 @@
 # Dynamo core, in Lean 4
 
-A self-contained Lean 4 development of the mathematics actually implemented by Dynamo's core engine. The models follow the TypeScript and the container contract. Where a property that the comments suggest turned out not to hold, the development proves the counter-statement instead of weakening the model.
+This folder is a parallel checker. The Blurrn Quantum Codex, `docs/identity.md`, and `documentation/docs/formal-proofs.md` remain the theory, in their own words. Lean models the mathematics the engine actually runs, and [RECONCILIATION.md](RECONCILIATION.md) records, claim by claim, where that model agrees, where it uses a more exact form, where it has not formalized the statement, and where it found a counterexample. A gap there is a statement about the checker. It does not replace the Codex.
+
+The development itself is a self-contained Lean 4 package for the engine's core arithmetic and the container digest. The models follow the TypeScript and the container contract. Where a property suggested by a comment does not hold of that model, the development proves the counter-statement instead of weakening the model.
 
 Toolchain: Lean `v4.36.0`, Mathlib `v4.36.0` (see `lean-toolchain` and `lakefile.toml`). Mathlib is used for the real-analytic facts: irrationality of `π`, bounds on `π`, sine and cosine, complex modulus, and real powers. The hash chain, the fingerprint arithmetic, FNV-1a, gematria, and the weight algebra do not need it, but they live in the same package.
 
@@ -41,7 +43,7 @@ Two idealizations are used, and they are not hidden inside the proofs.
 
 ## Doc claims
 
-`Dynamo/CodexClaims.lean` checks the formulas that have a precise meaning.
+The claim-by-claim reading is [RECONCILIATION.md](RECONCILIATION.md). `Dynamo/CodexClaims.lean` checks the formulas that have a precise real or rational meaning. The Codex files are unchanged.
 
 Proved as stated, or as the exact form of a printed approximation:
 
@@ -50,12 +52,12 @@ Proved as stated, or as the exact form of a printed approximation:
 - The three TMO axis weights sum to `9/10`. The implemented score is then clamped to `[0.08, 0.98]`.
 - Tension labels partition the score at `0.60`, `0.40`, and `0.25`, matching the current-state note and `computeTrinitariumGematriaFusion`.
 
-The codex text now states the exact values. Lean still proves the retired approximations are not those values:
+The Codex still prints its own approximations. Lean proves those approximations are not the exact forms:
 
-- The three-place decimal formerly printed for φ is not `5/3`. The difference is `1/1500`.
+- The three-place decimal the Codex prints for φ is not `5/3`. The difference is `1/1500`.
 - `π/10` is not `0.314`.
-- `50/(3π)` is not the retired four-decimal photon scale.
-- The removed wave-harmony alternate is not `(L + φ + π)(W + H)`. At `W = 1`, `H = 0` the alternate is larger.
+- `50/(3π)` is not the four-decimal photon scale printed beside `P_s`.
+- The alternate wave-harmony formula in the Codex is not `(L + φ + π)(W + H)`. At `W = 1`, `H = 0` the alternate is larger.
 - Harm is `max(0.05, min(1, 1 − 1.5 · concern))`, which is non-negative (`harmPotential_nonneg`). The unclamped expression is negative at concern 1.
 
 Phase alignment in the current-state note is the clamped Kuramoto order parameter. `proposalHash` is SHA-256. Ambient base intervals are 2, 4, 6, and 12 minutes. A missing neural embedding rescales the other five 7D weights so they sum to 1.

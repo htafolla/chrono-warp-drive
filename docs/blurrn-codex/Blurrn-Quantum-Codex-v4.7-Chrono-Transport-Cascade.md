@@ -1,8 +1,5 @@
 # BLURRN v4.7 CHRONO TRANSPORT CASCADE - ARCHITECTURE REPORT FOR AI SYSTEMS
 
-
-> **What is proved.** `L = 3` and `φ = 5/3` are exact. With those values, `DD_pp = π/10` and, when chlorophyll absorption is 1, `P_s = 50/(3π)`. Claims that set `S_L` or `C_TLM` equal to infinity, that apply `⊕` to real TDF terms (including CTI), or that quote a fit from a private proposal set are interpretations or empirical notes, not theorems. A neural embedding is a learned model, not a closed form.
-
 ═══════════════════════════════════════════════════
 
 ## I. EXECUTIVE SUMMARY
@@ -28,7 +25,7 @@ The Chrono Transport Interview engine enumerates cascades to validate transport 
 - Oscillator Frequency: 3e8 (c-rhythm/light speed alignment)
 - CTI Overflow Clamp: 1e6 (stability protection)
 
-**Cascade Enumeration:** cascade_index = floor(π / voids) + n (dynamic cap for overflow) Where φ (PHI) = 5/3, n = 3 for v4.7 range
+**Cascade Enumeration:** cascade_index = floor(π / voids) + n (dynamic cap for overflow) Where φ (PHI) = 1.666, n = 3 for v4.7 range
 
 **E_t_growth Formula:** E_t_growth = exp(cycle/50) × growth_rate_multiplier Piecewise: Returns 0 if cycle < 0
 
@@ -232,7 +229,7 @@ P_o = sin(2πct + π/φ), c=3e8 m/s. Echo_verify = |P_o| * phase_coherence > 0.7
 
 **Key Constants:**
 - τ = 0.865 (dilation)
-- φ = 5/3 (5/3)
+- φ = 1.666 (5/3)
 - c = 3e8 (oscillator)
 - TDF_clamp = 1e15
 
