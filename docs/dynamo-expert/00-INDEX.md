@@ -13,6 +13,7 @@ Reading order for a fresh agent. These files are the working memory. Do not re-d
 | `06-divergence.md` | Formula-by-formula timeline, intended form, and `ENNReal` proposals | written |
 | `07-resolutions.md` | Owner resolutions, classes, modeling-layer links | written |
 | `08-derived-timestamp.md` | PR #35 checked, anchored proper time, `γ → ∞` | written |
+| `09-solar-governance.md` | External oracle: sun to consumer, capture points, evidence | written |
 
 Branch of these notes: `cursor/dynamo-expert-knowledge-8d11`, off `main`. Do not commit onto `cursor/lean-dynamo-proofs-4f38`. The Codex on `main` is the theory. Trinitarium (`01b`) is the theological source of that theory. Lean is a parallel check and can be the wrong model. Where they disagree, ask first whether Lean failed to capture the intended meaning, including the infinite operators. A Codex sentence is marked false only when no faithful model works, and even then the limit is the formal model’s.
 
