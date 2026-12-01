@@ -183,6 +183,24 @@ theorem udification_zero_right (a : ENNReal) : a ⊕ᵤ 0 = a := by
   unfold udification
   exact max_eq_left (show (0 : ENNReal) ≤ a from zero_le)
 
+/-- (A) Consistency. The divine constants are the `ENNReal` top, not large finites. -/
+theorem divine_frame_constants : Finf = ∞ ∧ HS = ∞ ∧ H = ∞ ∧ C_TLM = ∞ := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- (A) Consistency. The human-frame proxies are the numerals in the constants table. -/
+theorem human_frame_proxies : W = 2 ∧ B = 3153 ∧ Tword = 3153 := by
+  unfold W B Tword
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- (B) Arithmetic fact. The display cap `10^6` is a finite numeral, so it is not `∞`. -/
+theorem human_display_cap_ne_top : (1000000 : ENNReal) ≠ ∞ := by
+  exact ENNReal.natCast_ne_top 1000000
+
+/-- (A) Consistency. Divine SUF at distance 0 is `∞`, not the finite encoding `0`. -/
+theorem suf_at_void_ne_zero : suf 0 ≠ 0 := by
+  rw [suf_at_void]
+  simp
+
 def ctiFiniteEncoding (part1 part2 : Nat) : Nat := part1 ^^^ part2
 
 /-- (B) Arithmetic fact. The CTI integer encoding is XOR, and XOR is not max. -/
