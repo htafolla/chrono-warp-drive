@@ -5,7 +5,7 @@ Reading order for a fresh agent. These files are the working memory. Do not re-d
 | File | Block | Status |
 |---|---|---|
 | `01-vision.md` | Codex v4.5–v5.2, identity, reflections, empirical logs | written |
-| `02-engine.md` | Implementation, from proposal and NOAA snapshot to verdict and container | not started |
+| `02-engine.md` | Implementation, from proposal and NOAA snapshot to verdict and container | written |
 | `03-informal-proofs.md` | `documentation/docs/formal-proofs.md` theorems 1–17 and identity’s 16 | not started |
 | `04-lean-track.md` | `lean/` plus `RECONCILIATION.md` after a fresh fetch of `cursor/lean-dynamo-proofs-4f38` | not started |
 | `05-synthesis.md` | Concept → code → proof, strongest supported vision, experiments | not started |
@@ -37,3 +37,19 @@ The lean branch annotates every Codex file with a “what is proved” banner an
 Mainnet registry named in the reflections and the seed audit: `0xCB418F081D4fDAD6B2b17027294865B26cb26855` on Base. Audit counts at the time of the note: 786 seed, 52 real, 94 unknown, 932 total.
 
 Open for Block 2: live φ, live TDF scale, which modulus and which Kuramoto shipped, which NOAA couplings exist, gematria of `"42"`, sign of `harmPotential`, neural-absent weights, container schema.
+
+### Block 2 — engine
+
+Live path is `mcp/`. `PHI = 5/3` in `tlmConstants.ts`. The hammer, not 7D, is `recommendation`.
+
+Mapping layer (not the photon derivation): proposal `T_c = 0.5 + words/50 + 0.5·charDiversity`, `P_s = 0.1 + (FNV % 100000)/100000`, `E_t = 0.1 + charDiversity`, `Δt = 1 + 2·activity`, `voids = 7`, `bhs_n = 2 + FNV%4`. Nonce is `floor(ms/1000) XOR floor(xray.long·1e6)`. Solar `voids = 3+activity`, `P_s = clamp(xray.long·1e7, 0.1, 100)`. Activity: storm if long X-ray `> 1e-4` or Kp `≥ 7`; missing X-ray or Kp channel forces storm.
+
+`computeFullTDF`: raw `tPTT·0.865/BHS` with `BHS = (3·voids·φ^n) mod π`, then `tdf = 5.781e12 + round(frac(raw/1e9)·1e8) mod 1e8`. Not injective. `5.781e12` is divisible by `1e6`, so proximity, sync, and Kuramoto see only `fingerprint % 1e6`. Hammer proximity is `exp(−(Δmod/1e6)^2)`, sync is `max(0.15, 1−Δmod/1e6)`. Phase is Kuramoto `R` after 20 steps of `Δt=0.05`, clamped `[0.15, 0.99]`, not `1−|Δcoherence|` and not a check of `R ≥ 0.577`. Push `+π/4` / pull `−π/4` from the activity class for the whole run. Each step replaces `ω` with the derivative. Coupling coefficient `K/(N−1) = 0.25` at N=3.
+
+Hammer thresholds: quiet `0.86/0.78/0.64`, moderate and active `0.88/0.78/0.62`, storm `0.92/0.84/0.70`, and storm rewrites PASS to NEEDS_REVISION. The doc’s `0.82/0.85/0.88` table judges the full box only, and its `good` column is unused there. 7D weights `0.132/0.176/0.132/0.132/0.154/0.154/0.120`. Missing sun embedding returns neural `0.5/0.5`, so the `+0.0875` redistribution never runs on the hammer, and 7D never redistributes. `calSync(x) = max(0.15, 0.15+0.85·max(0.01,x)^0.35)` equals 1 at `x=1` and exceeds 1 for `x>1`. The wave path feeds it a value ≤ 0.99.
+
+Gematria compares mean letter values, not shared-letter counts. `"42"` is letters-stripped to empty. `harmPotential = clamp(0.05, 1, 1−1.5·concern)` is high when safe; the container stores `moralSafety = 1−harmPotential`, which inverts it. Container `xrayFlux` is the hammer score, `solarTdf` is the proposal TDF, protons and magnetometer are 0, `calibratedVortex` is the whole hammer, hash is SHA-256 of seven fields and not of the NOAA snapshot. Proposal hash is SHA-256, not keccak256.
+
+Legacy `src/lib` CTI is `floor(tdf·cascade) XOR floor(τ·φ^n·4/9)`, clamped ±1e6. `computeDynamicSL` returns a finite base when TDF `> 1e6`; the comment says infinity. Ambient intervals are 12/6/4/2 min with a 60 s floor, not the 20/15/10/5 in the current-state doc. `fuseSymbiotically` averages. Self isotopic ratio is 1 by construction.
+
+Frontend mirror still uses `Date.now()` inside the nonce and has no MiniLM path. MCP tries MiniLM-L6 then FNV.
