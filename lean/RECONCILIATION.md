@@ -145,7 +145,7 @@ The quotations are the Codex's. Paths are relative to the repository root.
 
 **Lean:** `Dynamo.ExpertProposals.xor_misses_band`, `Dynamo.ExpertProposals.max_misses_band`, `Dynamo.ExpertProposals.ctiFiniteEncoding_not_udification`.
 
-**Why:** No natural number lies in `(4/5, 1)`, so bitwise XOR misses the band. `max` misses it when either argument is at least `1`. The engine's integer encoding remains XOR under the name `ctiFiniteEncoding`. Its numbers are unchanged. It is not called `⊕`.
+**Why:** No natural number lies in `(4/5, 1)`, so bitwise XOR misses the band. `max` misses it when either argument is at least `1`. CTI, `τ`, TDF, `DD_pp`, `P_s`, `tPTT`, and Kuramoto are the Blurrn modeling layer. They are not Codex entries and are not proposed for `codexData.ts`. Each one maps back onto a Codex quantity in `docs/dynamo-expert/07-resolutions.md`. The band `(0.8, 1)` remains an engine-layer defect: `ctiFiniteEncoding` cannot meet it, and the numeric XOR was left in place. The divine reading of `⊕` still absorbs `∞`.
 
 ### Harm potential
 

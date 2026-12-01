@@ -44,7 +44,10 @@ export const computeCascadeIndex = (voids: number, n: number): number => {
  *
  * Bitwise XOR of two floored parts, then clamped to ±10^6.
  * This is not Udification. Udification ⊕ is `udification` (max, ∞ absorbing).
- * Phase 6 still multiplies the second part by PHOTON_FACTOR (4/9) before the floor.
+ * The modeling-layer band (0.8, 1) is not a target of this encoding: XOR of
+ * whole numbers cannot land there, and the clamp is ±10^6. That band is an
+ * engine issue, not a Codex sentence. Phase 6 still multiplies the second
+ * part by PHOTON_FACTOR (4/9) before the floor.
  */
 export const ctiFiniteEncoding = (part1: number, part2: number): number => {
   const encoded = part1 ^ part2;

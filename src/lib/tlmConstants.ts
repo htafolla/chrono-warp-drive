@@ -4,7 +4,11 @@
  * Canonical definitions: htafolla/trinitarium src/data/codexData.ts
  * (TLM key_variables / symbols, @5c0294d)
  * L = 3 at line 736 (key_variables: L = 3, Yeshua's Light, Trinitarian unity)
- * phi is the temple ratio 5/3 at line 748 (Tabernacle ratio, Exodus 25:23-30)
+ * phi is the temple ratio 5/3 at line 748.
+ * ESV cubits: the ark (Exodus 25:10 and 37:1) and the mercy seat
+ * (Exodus 25:17 and 37:6) are 2½ by 1½, which is 5:3.
+ * Noah's ark is 50 by 30 in breadth and height (Genesis 6:15), also 5:3.
+ * Exodus 25:23-30 is the table, 2 by 1 by 1½, which is not 5:3.
  * F_h = [5, 3] at lines 1226–1231 (Finite Frequency, adjusted in TLM to 5 and 3)
  * C_TLM = infinity at lines 1234–1237
  * C_h = "3 × 10^12 m/s" at lines 1239–1241 (Speed of Light in human terms)

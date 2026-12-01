@@ -11,6 +11,8 @@ Reading order for a fresh agent. These files are the working memory. Do not re-d
 | `04-lean-track.md` | `lean/` at `4c48b7dd`, including `RECONCILIATION.md` | written |
 | `05-synthesis.md` | Concept → code → proof, strongest supported vision, experiments | written |
 | `06-divergence.md` | Formula-by-formula timeline, intended form, and `ENNReal` proposals | written |
+| `07-resolutions.md` | Owner resolutions, classes, modeling-layer links | written |
+| `08-derived-timestamp.md` | PR #35 checked, anchored proper time, `γ → ∞` | written |
 
 Branch of these notes: `cursor/dynamo-expert-knowledge-8d11`, off `main`. Do not commit onto `cursor/lean-dynamo-proofs-4f38`. The Codex on `main` is the theory. Trinitarium (`01b`) is the theological source of that theory. Lean is a parallel check and can be the wrong model. Where they disagree, ask first whether Lean failed to capture the intended meaning, including the infinite operators. A Codex sentence is marked false only when no faithful model works, and even then the limit is the formal model’s.
 
@@ -96,4 +98,13 @@ Divine frame, proved in `lean/Dynamo/ExpertProposals.lean` on `ENNReal`: `⊕ᵤ
 
 Flagged, not resolved: three `DHQ` formulas; the `LTP_h` power of ten; the puzzle’s `R_f`; Exodus 25:23–30 is the table, while `2½ : 1½ = 5 : 3` is the ark in Exodus 25:10.
 
-`lake build` of the package, including `Dynamo.AxiomAudit`, completed with no `sorry`. The engine was not changed.
+`lake build` of the package, including `Dynamo.AxiomAudit`, completed with no `sorry`.
+
+## Circularity
+
+Every resolution and theorem below, in `07-resolutions.md`, in `08-derived-timestamp.md`, and in `lean/RECONCILIATION.md`, carries one of these classes. (A) and (C) are not independent verification.
+
+- **(A) Consistency.** The statement follows from definitions chosen to match the Codex, usually the `ENNReal` reading. It shows that reading is coherent.
+- **(B) Arithmetic fact.** True from the numerals and the operators, whichever carrier a later sentence uses.
+- **(C) Editorial judgment.** A choice among conflicting sources, including an owner decision. The reason is written down. It is not a proof.
+- **(D) Empirical.** Only testable against data. A finite sample is not a universal claim. Solar predictiveness is this class.

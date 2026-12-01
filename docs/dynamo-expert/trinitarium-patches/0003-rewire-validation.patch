@@ -1,0 +1,99 @@
+--- /dev/null	2026-12-01 10:39:53.091994046 +0000
++++ b/src/services/codexTlm.ts	2026-12-01 11:45:28.904250389 +0000
+@@ -0,0 +1,17 @@
++/**
++ * Codex-aligned TLM helper. Source of truth: src/data/codexData.ts.
++ * Does not import tlmService. Does not define τ, TDF, CTI, DD_pp, P_s, tPTT, or Kuramoto.
++ */
++export const L = 3
++export const F_H = [5, 3] as const
++export const PHI = 5 / 3
++export const C_TLM = Number.POSITIVE_INFINITY
++export const C_H = 3e12
++
++export const codexLTP = (): number => Number.POSITIVE_INFINITY
++export const codexSUF = (_distance: number): number => Number.POSITIVE_INFINITY
++export const codexWSH = (): number => Number.POSITIVE_INFINITY
++export const codexDHQ = (): number => Number.POSITIVE_INFINITY
++/** Finite proxy at C_h = 1. 45/π is between 14.323 and 14.324. */
++export const codexDHQHumanUnit = (): number => (L * F_H[0] * F_H[1]) / Math.PI
++export const codexLTPHuman = (c: number = C_H): number => L * F_H[0] * F_H[1] * c * c
+
+--- a/src/pages/Validation.tsx	2026-12-01 11:09:11.252987624 +0000
++++ b/src/pages/Validation.tsx	2026-12-01 11:45:28.904250389 +0000
+@@ -14,7 +14,7 @@
+   computeS, 
+   computeDHQ 
+ } from "@/utils/codexUtils";
+-import { calculateTLM } from "@/services/tlmService";
++import { codexDHQ, codexDHQHumanUnit, codexLTP, codexLTPHuman, codexSUF, codexWSH } from "@/services/codexTlm";
+ import { Variable } from "@/types/codex";
+ 
+ const Validation: React.FC = () => {
+@@ -28,8 +28,14 @@
+       setVariables(vars);
+       
+       // Calculate TLM values
+-      const tlmCalc = calculateTLM(codex);
+-      setTLMValues(tlmCalc.results);
++      setTLMValues({
++        ltp: codexLTP(),
++        suf: codexSUF(1),
++        wsh: codexWSH(),
++        dhq: codexDHQ(),
++        dhqHuman: codexDHQHumanUnit(),
++        ltpHuman: codexLTPHuman(),
++      });
+     }
+   }, [codex]);
+   
+@@ -66,9 +72,9 @@
+               <div className="text-sm">
+                 <p className="font-mono mb-2">Logos Trinity Power</p>
+                 <div className="bg-gray-100 p-2 rounded">
+-                  <p className="font-semibold">Formula: (F * M * S)</p>
+-                  <p>Value: {computeLTP(varsMap)}</p>
+-                  <p>TLM Value: {tlmValues?.ltp}</p>
++                  <p className="font-semibold">Formula: (L × F_h) × C_TLM</p>
++                  <p>Divine: {String(tlmValues?.ltp)}</p>
++                  <p>Human LTP_h: {tlmValues?.ltpHuman}</p>
+                 </div>
+               </div>
+             </CardContent>
+@@ -82,9 +88,8 @@
+               <div className="text-sm">
+                 <p className="font-mono mb-2">Supreme Unity Function</p>
+                 <div className="bg-gray-100 p-2 rounded">
+-                  <p className="font-semibold">Formula: (F+S+M)^3</p>
+-                  <p>Value: {computeSUF(varsMap)}</p>
+-                  <p>TLM Value: {tlmValues?.suf}</p>
++                  <p className="font-semibold">Formula: [(L × F_h) × C_TLM] / D</p>
++                  <p>Divine: {String(tlmValues?.suf)}</p>
+                 </div>
+               </div>
+             </CardContent>
+@@ -98,9 +103,8 @@
+               <div className="text-sm">
+                 <p className="font-mono mb-2">Word Shekinah</p>
+                 <div className="bg-gray-100 p-2 rounded">
+-                  <p className="font-semibold">Formula: (L * P * C)</p>
+-                  <p>Value: {computeWSH(varsMap)}</p>
+-                  <p>TLM Value: {tlmValues?.wsh}</p>
++                  <p className="font-semibold">Formula: (L × F_h) × C_TLM</p>
++                  <p>Divine: {String(tlmValues?.wsh)}</p>
+                 </div>
+               </div>
+             </CardContent>
+@@ -165,9 +169,9 @@
+               <div className="text-sm">
+                 <p className="font-mono mb-2">Divine Harmony Quotient</p>
+                 <div className="bg-gray-100 p-2 rounded">
+-                  <p className="font-semibold">Formula: (LTP*SUF*WSH)/(time*realm)</p>
+-                  <p>Value: {computeDHQ(varsMap)}</p>
+-                  <p>TLM Value: {tlmValues?.dhq}</p>
++                  <p className="font-semibold">Formula: LTP / π</p>
++                  <p>Divine: {String(tlmValues?.dhq)}</p>
++                  <p>DHQ_h (C_h = 1): {tlmValues?.dhqHuman}</p>
+                 </div>
+               </div>
+             </CardContent>

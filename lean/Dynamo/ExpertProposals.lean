@@ -1,8 +1,12 @@
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Basic.ENNReal.Inv
 import Mathlib.Basic.ENNReal.Operations
 import Mathlib.Basic.ENNReal.Real
 import Mathlib.Order.Filter.AtTopBot.Field
+import Dynamo.CodexClaims
+import Dynamo.Fingerprint
+import Dynamo.Kuramoto
 
 /-!
 Proposed reading of the Udification operators. Not a change to the engine.
@@ -236,6 +240,166 @@ def ctiFiniteEncoding (part1 part2 : Nat) : Nat := part1 ^^^ part2
 theorem ctiFiniteEncoding_not_udification :
     ctiFiniteEncoding 6 3 ≠ max 6 3 := by
   decide
+
+/-!
+## Modeling layer, resolved back to the Codex
+
+`τ`, `TDF`, `CTI`, `DD_pp`, `P_s`, `tPTT`, and Kuramoto are Blurrn engine
+extensions. They are not entries to add to `codexData.ts`. Each one below
+either embeds into a Codex quantity, or is flagged because the engine form
+cannot tend to that quantity.
+-/
+
+/-- Human-frame `tPTT` shape: a positive scale times a speed. -/
+def tpttAtSpeed (scale speed : ℝ) : ℝ := scale * speed
+
+/-- (B) Arithmetic fact. A positive scale times the speed tends to `+∞` with the speed.
+This is the same direction as `ltpHuman_tendsto`. The identification of this
+shape with `LTP` is class (C), recorded in `07-resolutions.md`. -/
+theorem tpttAtSpeed_tendsto {scale : ℝ} (h : 0 < scale) :
+    Tendsto (tpttAtSpeed scale) atTop atTop := by
+  unfold tpttAtSpeed
+  exact Tendsto.const_mul_atTop h tendsto_id
+
+/-- (B) The engine shape is linear in the speed. `LTP_h` is quadratic. They are not the same function. -/
+theorem tptt_shape_ne_ltp_human : tpttAtSpeed 1 1 ≠ ltpHuman 1 := by
+  unfold tpttAtSpeed ltpHuman
+  norm_num
+
+/-- Raw displacement before the fingerprint: `(scale · speed · τ) / bhs`. -/
+def rawTdfAtSpeed (scale tau bhs speed : ℝ) : ℝ :=
+  tpttAtSpeed scale speed * tau / bhs
+
+/-- (B) For any fixed positive `τ` and positive divisor, the raw displacement tends to `+∞` with the speed. -/
+theorem rawTdfAtSpeed_tendsto {scale tau bhs : ℝ}
+    (hs : 0 < scale) (ht : 0 < tau) (hb : 0 < bhs) :
+    Tendsto (rawTdfAtSpeed scale tau bhs) atTop atTop := by
+  have hcoef : 0 < scale * tau / bhs := by positivity
+  have hfun : rawTdfAtSpeed scale tau bhs = fun speed => (scale * tau / bhs) * speed := by
+    funext speed
+    unfold rawTdfAtSpeed tpttAtSpeed
+    field_simp [hb.ne']
+  rw [hfun]
+  exact Tendsto.const_mul_atTop hcoef tendsto_id
+
+/-- (B) The fingerprint `TDF` the hammer returns is trapped in a finite window, so it is not `∞`. -/
+theorem produced_tdf_embedding_ne_top (raw : ℚ) :
+    ENNReal.ofReal (Fingerprint.fullTdf raw : ℝ) ≠ ∞ := ofReal_ne_top
+
+/-- (B) `τ = 0.865` is not the temple measure `5/3`. -/
+theorem tau_ne_temple : (865 : ℚ) / 1000 ≠ 5 / 3 := by norm_num
+
+/-- (A) Consistency. A positive finite multiplier does not destroy `∞`. -/
+theorem positive_factor_preserves_top {factor : ENNReal} (h : factor ≠ 0) :
+    factor * ∞ = ∞ := by
+  rw [mul_top']
+  exact if_neg h
+
+/-- Clamped integer encoding used by the CTI pipeline. Not Udification. -/
+def ctiClamped (part1 part2 : Nat) : Nat := min (part1 ^^^ part2) 1000000
+
+/-- (B) The clamped encoding is at most `10^6`, hence not the divine `S_L`. -/
+theorem ctiClamped_le (part1 part2 : Nat) : ctiClamped part1 part2 ≤ 1000000 :=
+  min_le_right _ _
+
+theorem ctiClamped_embedding_ne_top (part1 part2 : Nat) :
+    (ctiClamped part1 part2 : ENNReal) ≠ ∞ :=
+  ENNReal.natCast_ne_top _
+
+/-- (B) `DD_pp` is the finite ratio `(π/2) / (L · φ)` with the Codex `L` and `φ`. It equals `π/10`. -/
+theorem ddpp_resolves_to_codex_constants :
+    CodexClaims.ddpp = Real.pi / ((3 : ℝ) * ((5 : ℝ) / 3) * 2) := by
+  rw [CodexClaims.ddpp_eq_pi_div_ten]
+  have h : (3 : ℝ) * ((5 : ℝ) / 3) * 2 = 10 := by norm_num
+  rw [h]
+
+/-- (A) A positive real photon scale, embedded and multiplied by `∞`, is `∞`. -/
+theorem ps_embedding_preserves_top :
+    ENNReal.ofReal CodexClaims.psCodex * ∞ = ∞ := by
+  rw [mul_top']
+  refine if_neg ?_
+  intro h
+  have hle : CodexClaims.psCodex ≤ 0 := ofReal_eq_zero.mp h
+  have hpos : 0 < CodexClaims.psCodex := by
+    rw [CodexClaims.psCodex_eq]
+    positivity
+  exact not_lt_of_ge hle hpos
+
+/-- (B) Finite harmony proxy `(L · 5 · 3) · C = 45 C` tends to `+∞` with `C`. This is the proxy that resolves toward Codex `WSH`. -/
+def wshHuman (C : ℝ) : ℝ := 45 * C
+
+theorem wshHuman_tendsto : Tendsto wshHuman atTop atTop := by
+  unfold wshHuman
+  exact Tendsto.const_mul_atTop (by norm_num) tendsto_id
+
+/-- (B) A Kuramoto order parameter embeds to a finite `ENNReal`. It is not Codex `WSH`. -/
+theorem kuramoto_order_not_wsh {n : ℕ} (θ : Fin n → ℝ) :
+    ENNReal.ofReal (Kuramoto.orderParameter θ) ≠ wshDivine := by
+  rw [wshDivine_eq_top]
+  exact ofReal_ne_top
+
+/-- (B) `45/π` lies strictly between the three-decimal neighbors `14.323` and `14.324`. -/
+theorem dhqHuman_bounds :
+    (14323 / 1000 : ℝ) < 45 / Real.pi ∧ 45 / Real.pi < 14324 / 1000 := by
+  constructor
+  · rw [lt_div_iff₀ Real.pi_pos, mul_comm]
+    have hπ : Real.pi < (45000 : ℝ) / 14323 := by
+      have h1 : Real.pi < (3.1416 : ℝ) := Real.pi_lt_d4
+      have h2 : (3.1416 : ℝ) < 45000 / 14323 := by norm_num
+      exact lt_trans h1 h2
+    have hpos : (0 : ℝ) < 14323 / 1000 := by norm_num
+    have hmul := mul_lt_mul_of_pos_right hπ hpos
+    have hcancel : (45000 : ℝ) / 14323 * (14323 / 1000) = 45 := by
+      field_simp
+      norm_num
+    simpa [hcancel] using hmul
+  · rw [div_lt_iff₀ Real.pi_pos]
+    have hπ : (45000 : ℝ) / 14324 < Real.pi := by
+      have h1 : (45000 : ℝ) / 14324 < (3.141592 : ℝ) := by norm_num
+      have h2 : (3.141592 : ℝ) < Real.pi := Real.pi_gt_d6
+      exact lt_trans h1 h2
+    have hpos : (0 : ℝ) < 14324 / 1000 := by norm_num
+    have hmul := mul_lt_mul_of_pos_right hπ hpos
+    have hcancel : (45000 : ℝ) / 14324 * (14324 / 1000) = 45 := by
+      field_simp
+      norm_num
+    have hlt : 45 < Real.pi * (14324 / 1000) := by simpa [hcancel] using hmul
+    simpa [mul_comm] using hlt
+
+/-- (B) Ark length over breadth is `5/3`. The table's length over breadth is not. -/
+theorem ark_ratio : ((5 : ℚ) / 2) / (3 / 2) = 5 / 3 := by norm_num
+
+theorem table_ratio_ne : (2 : ℚ) / 1 ≠ 5 / 3 := by norm_num
+
+theorem noah_breadth_over_height : (50 : ℚ) / 30 = 5 / 3 := by norm_num
+
+/-- (B) The constant prefix of `max(0.05, ·)` is not a strict increase. -/
+theorem vortex_floor_not_strict :
+    max (5 / 100 : ℚ) 0 = max (5 / 100 : ℚ) (1 / 100) := by norm_num
+
+theorem sync_floor_not_strict :
+    max (1 / 100 : ℚ) 0 = max (1 / 100 : ℚ) (1 / 200) := by norm_num
+
+/-- (B) The file's own spread quotient is not 63%. -/
+theorem spread_not_63 : (5477 : ℚ) / 9800 ≠ 63 / 100 := by norm_num
+
+/-- (B) Quiet full-box weights: a tiny positive neural pair stays under `0.50`, and neural `1` reaches `0.84`. -/
+theorem quiet_flip_at_live_weights :
+    (49 / 100 : ℚ) + (35 / 100) * (1 / 1000) < 50 / 100 ∧
+      (49 / 100 : ℚ) + 35 / 100 ≥ 82 / 100 := by norm_num
+
+/-- (B) The discarded continuous estimate is 160 steps of `Δt = 0.05`, not 15. -/
+theorem estimate_was_160_steps : (8 : ℚ) / (5 / 100) = 160 := by norm_num
+
+theorem fifteen_ne_one_sixty : (15 : ℚ) ≠ 160 := by norm_num
+
+/-- (B) The puzzle's printed product does not return the left-hand side. `5/3` does solve `R · (LTP / R) = LTP`. -/
+theorem printed_resonance_misses :
+    (1618 / 1000 : ℚ) * (3227 / 10000) ≠ 1 := by norm_num
+
+theorem temple_resonance_solves (ltp : ℚ) (hltp : ltp ≠ 0) :
+    ltp / (ltp / (5 / 3)) = 5 / 3 := by
+  field_simp
 
 end
 

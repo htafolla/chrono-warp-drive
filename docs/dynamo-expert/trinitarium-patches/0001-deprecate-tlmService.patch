@@ -1,0 +1,45 @@
+--- a/src/services/tlmService.ts	2026-12-01 11:09:11.252987624 +0000
++++ b/src/services/tlmService.ts	2026-12-01 11:45:28.896250535 +0000
+@@ -1,6 +1,29 @@
++/**
++ * @deprecated Diverges from codexData.ts, which is the source of truth.
++ * Do not use this calculator for doctrine.
++ *
++ * Divergences:
++ * - L falls back to 2 (codexData L = 3, Yeshua's Light, the Holy Trinity)
++ * - LTP = F · M · S
++ * - SUF = (F + S + M)³
++ * - WSH = L · P · C
++ * - DHQ = (LTP · SUF · WSH) / (time · realm)
++ *
++ * Codex DHQ is [(L × F_h) × C_TLM] / π = LTP / π.
++ * Divine value ∞. Finite DHQ_h at C_h = 1 is 45/π ≈ 14.323 (truncation).
++ * Do not add τ, TDF, CTI, DD_pp, P_s, tPTT, or Kuramoto to codexData.ts.
++ *
++ * Callers: only src/pages/Validation.tsx imports calculateTLM.
++ * The named computeLTP/computeSUF/computeWSH/computeDHQ exports have no importers.
++ * src/utils/codexUtils.ts repeats the same divergent formulas and is what
++ * Validation also renders. Rewire both to src/services/codexTlm.ts (patch 0003).
++ * src/types/codex/index.ts only comments that TLMData grew fields for this file.
++ */
++
+ 
+ import { Codex, TLMData, TLMCalculation } from "@/types/codex";
+ 
++/** @deprecated See file header. */
+ export const calculateTLM = (codex: Codex): TLMCalculation => {
+   // Extract variables if available from the codex
+   const variables = codex.codex?.symbols_and_variables || codex.codex?.variables || [];
+@@ -96,8 +119,12 @@
+ };
+ 
+ // Export utility functions for TLM calculations that can be used directly in components
++/** @deprecated See file header. */
+ export const computeLTP = (F: number, M: number, S: number): number => F * M * S;
++/** @deprecated See file header. */
+ export const computeSUF = (F: number, S: number, M: number): number => Math.pow((F + S + M), 3);
++/** @deprecated See file header. */
+ export const computeWSH = (L: number, P: number, C: number): number => L * P * C;
++/** @deprecated See file header. */
+ export const computeDHQ = (ltp: number, suf: number, wsh: number, time: number = 1, realm: number = 1): number => 
+   (ltp * suf * wsh) / (time * realm);

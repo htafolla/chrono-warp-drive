@@ -1,6 +1,8 @@
 # 06 — Divergence forensics
 
-Each section is one formula that the Lean checker marked **Disagrees** or **Proven with a correction**, or a place the engine and `codexData.ts` do not say the same thing. The intended form is the one `01b-trinitarium.md` and the owner’s cross-check support. Nothing here is applied to the engine. The proofs that back the divine frame are in `lean/Dynamo/ExpertProposals.lean`. `lake build` on that package succeeds, with the axiom audit, and with no `sorry`.
+Each section is one formula that the Lean checker marked **Disagrees** or **Proven with a correction**, or a place the engine and `codexData.ts` do not say the same thing. The intended form is the one `01b-trinitarium.md` supports. Applied corrections and the owner’s later decisions are in `07-resolutions.md`. The derived-timestamp check of PR #35 is in `08-derived-timestamp.md`. The proofs are in `lean/Dynamo/ExpertProposals.lean` and `lean/Dynamo/DerivedTimestamp.lean`.
+
+`τ`, TDF, CTI, `DD_pp`, `P_s`, `tPTT`, and Kuramoto are the Blurrn modeling layer. They resolve back onto Codex quantities in `07-resolutions.md`. They are not proposals to add to `codexData.ts`. The CTI band `(0.8, 1)` stays an engine-layer problem: the integer encoding cannot land in it.
 
 The carrier is `ENNReal` (`ℝ≥0∞`). `max` has `0` as identity and `∞` as absorber. `15 * ∞ = ∞`. `a / 0 = ∞` when `a ≠ 0` (`ENNReal.div_zero`). On `ℝ`, the encoding of division by zero returns `0`, which is the opposite of the product form of `S_L`. `01b` had named `EReal` before that fact was checked. Addendum 2 (`codexData.ts` line 619) says the symbols reflect vastness. They are not a representation of God.
 
