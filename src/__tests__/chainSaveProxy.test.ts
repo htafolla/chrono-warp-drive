@@ -680,12 +680,12 @@ describe('chain save proxy', () => {
       persists = 0
       mints = 0
       async readContainerExact(): Promise<RegistryContainer | null> { return null }
-      async persistStoredContainer(): Promise<{ txHash: string }> { throw new Error('unused') }
-      async persistGovernedContainer(): Promise<{ txHash: string }> {
+      async persistStoredContainer(): Promise<{ txHash: string; container: ContainerVortex }> { throw new Error('unused') }
+      async persistGovernedContainer(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }> {
         this.persists += 1
         this.chainCalls += 1
         await new Promise<void>((resolve) => { setTimeout(resolve, CHAIN_SAVE_UPSTREAM_TIMEOUT_MS + 5_000) })
-        return { txHash: firstHash }
+        return { txHash: firstHash, container }
       }
       async mintRegistered(): Promise<{ txHash: string; tokenId: string | null; receiptStatus: 'success' | 'reverted' }> {
         throw new Error('unused')

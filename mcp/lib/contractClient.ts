@@ -1,4 +1,4 @@
-import { http, createWalletClient, createPublicClient, defineChain, fallback, nonceManager, encodeFunctionData, type Hex } from 'viem'
+import { http, createWalletClient, createPublicClient, defineChain, fallback, nonceManager, encodeFunctionData, toFunctionSelector, type AbiFunction, type Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import type { ContainerVortex } from './temporalContainer.js'
 import { containerToContractParams, relinkContainerToChainHead, ZERO_CONTAINER_HASH } from './temporalContainer.js'
@@ -194,14 +194,6 @@ export function setChainPersistProbeForTests(probe: ChainPersistProbe | null): v
   chainPersistProbe = probe
 }
 
-const photonFactorAbi = [{
-  type: 'function',
-  name: 'PHOTON_FACTOR_SCALED',
-  stateMutability: 'view',
-  inputs: [],
-  outputs: [{ type: 'uint256' }],
-}] as const
-
 const latestHashAbi = [{
   type: 'function',
   name: 'latestContainerHash',
@@ -217,9 +209,54 @@ function readOnlyClient() {
   })
 }
 
-function missingOnChainView(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err)
-  return /returned no data|execution reverted|function selector|does not exist|not found|ZeroData|AbiFunctionNotFound/i.test(message)
+/** Deployed registry `storeContainer` without `_photonOverlay`. */
+export const LEGACY_STORE_SELECTOR = '0x7e789762' as const
+
+interface StoreAbiItem extends AbiFunction {
+  inputs: AbiFunction['inputs']
+}
+
+function storeContainerAbi(abi: readonly object[], legacy: boolean): StoreAbiItem {
+  const full = abi.find((item) => {
+    const entry = item as { type?: string; name?: string }
+    return entry.type === 'function' && entry.name === 'storeContainer'
+  }) as StoreAbiItem | undefined
+  if (!full) throw new Error('registry ABI has no storeContainer')
+  if (!legacy) return full
+  return { ...full, inputs: full.inputs.filter((input) => input.name !== '_photonOverlay') }
+}
+
+/** Selector of `storeContainer`. `legacy` drops `_photonOverlay`. */
+export function storeContainerSelector(abi: readonly object[], legacy: boolean): `0x${string}` {
+  return toFunctionSelector(storeContainerAbi(abi, legacy))
+}
+
+export function generationFromBytecode(
+  code: string,
+  legacySelector: string,
+  chainedSelector: string,
+): RegistryGeneration {
+  const hex = code.toLowerCase()
+  if (hex.includes(chainedSelector.slice(2).toLowerCase())) return 'chained'
+  if (hex.includes(legacySelector.slice(2).toLowerCase())) return 'legacy-deployed'
+  throw new Error('registry bytecode has neither storeContainer selector')
+}
+
+interface RegistryInspection {
+  bytecode: `0x${string}`
+  chainHead?: string
+}
+
+let registryInspectionForTests: RegistryInspection | null = null
+let generationCache: { code: string; generation: RegistryGeneration } | null = null
+
+export function setRegistryInspectionForTests(inspection: RegistryInspection | null): void {
+  registryInspectionForTests = inspection
+  generationCache = null
+}
+
+export function resetRegistryGenerationCacheForTests(): void {
+  generationCache = null
 }
 
 function asBytes32(value: unknown): string {
@@ -229,27 +266,56 @@ function asBytes32(value: unknown): string {
   return value
 }
 
-async function detectRegistryGeneration(client: object): Promise<RegistryGeneration> {
-  try {
-    const value = await readContractView(client, {
-      address: CONTRACT_ADDRESS,
-      abi: photonFactorAbi,
-      functionName: 'PHOTON_FACTOR_SCALED',
-    })
-    return typeof value === 'bigint' ? 'chained' : 'legacy-deployed'
-  } catch (err) {
-    if (missingOnChainView(err)) return 'legacy-deployed'
-    throw err
+async function registryBytecode(client: object): Promise<string> {
+  if (registryInspectionForTests) return registryInspectionForTests.bytecode
+  const code = await (client as {
+    getBytecode: (args: { address: `0x${string}` }) => Promise<`0x${string}` | undefined>
+  }).getBytecode({ address: CONTRACT_ADDRESS })
+  if (typeof code !== 'string' || code === '0x' || code.length < 10) {
+    throw new Error('registry bytecode missing')
   }
+  return code
+}
+
+/** Bytecode selectors, cached by the code that was read. A revert string is not a version. */
+export async function detectRegistryGeneration(client: object): Promise<RegistryGeneration> {
+  const code = await registryBytecode(client)
+  if (generationCache?.code === code) return generationCache.generation
+  const abi = await loadRegistryAbi()
+  const generation = generationFromBytecode(
+    code,
+    storeContainerSelector(abi, true),
+    storeContainerSelector(abi, false),
+  )
+  generationCache = { code, generation }
+  return generation
 }
 
 async function readChainHead(client: object): Promise<string> {
+  if (registryInspectionForTests?.chainHead) return asBytes32(registryInspectionForTests.chainHead)
   const value = await readContractView(client, {
     address: CONTRACT_ADDRESS,
     abi: latestHashAbi,
     functionName: 'latestContainerHash',
   })
   return asBytes32(value)
+}
+
+let chainWriteLock: Promise<void> = Promise.resolve()
+
+/** One persist at a time, from the head read through the send. */
+export async function withChainWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+  let release: () => void = () => {}
+  const prev = chainWriteLock
+  chainWriteLock = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await prev
+  try {
+    return await fn()
+  } finally {
+    release()
+  }
 }
 
 function abiWithoutPhotonOverlay(abi: readonly object[]): object[] {
@@ -338,19 +404,21 @@ export async function deployerCanPayStoreGas(container: ContainerVortex): Promis
 }
 
 export async function persistContainerToChain(container: ContainerVortex): Promise<{ txHash: string; container: ContainerVortex }> {
-  const { walletClient, publicClient } = getContractClient()
-  const prepared = await prepareChainStore(container, publicClient)
-  if (!(await deployerCanPayStoreGas(prepared.container))) {
-    throw new Error('deployer gas balance too low')
-  }
+  return withChainWriteLock(async () => {
+    const { walletClient, publicClient } = getContractClient()
+    const prepared = await prepareChainStore(container, publicClient)
+    if (!(await deployerCanPayStoreGas(prepared.container))) {
+      throw new Error('deployer gas balance too low')
+    }
 
-  const txHash = await writeContractTx(walletClient, {
-    address: CONTRACT_ADDRESS,
-    abi: prepared.abi,
-    functionName: 'storeContainer',
-    args: prepared.args,
+    const txHash = await writeContractTx(walletClient, {
+      address: CONTRACT_ADDRESS,
+      abi: prepared.abi,
+      functionName: 'storeContainer',
+      args: prepared.args,
+    })
+
+    const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
+    return { txHash: receipt.transactionHash, container: prepared.container }
   })
-
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
-  return { txHash: receipt.transactionHash, container: prepared.container }
 }

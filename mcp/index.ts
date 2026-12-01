@@ -2242,7 +2242,40 @@ app.post('/govern_with_solar', async (c: Context) => {
       })
     }
     const source = determineSource(isStructuredProposal(body.structuredProposal) ? body.structuredProposal : String(rawProposal))
-    const container = governanceToContainer(result, proposalText, source, chainPrevious)
+    const draft = governanceToContainer(result, proposalText, source, chainPrevious)
+    let persisted: { txHash: string; container: ContainerVortex }
+    try {
+      persisted = await getChainExecutor().persistGovernedContainer(draft)
+      await finishChainSave(proposalText, persisted.txHash)
+    } catch (err) {
+      await releaseChainSave(proposalText)
+      const cause = persistFailureCause(err)
+      process.stderr.write(`[govern] persist failed: ${cause}\n`)
+      if (x402Payment || claimedResume) return paidChainFailed()
+      const failedExpiresAt = Math.floor(Date.now() / 1000) + MINT_SIGNATURE_TTL_SECONDS
+      return c.json({
+        success: true,
+        ...result,
+        temporalContainer: {
+          containerId: draft.containerId,
+          containerHash: draft.containerHash,
+          vortexSignature: signVortex(
+            draft.containerHash,
+            draft.containerId,
+            VORTEX_TREASURY,
+            failedExpiresAt,
+            persistSigningKey,
+          ),
+          signatureRecipient: VORTEX_TREASURY,
+          signatureExpiresAt: failedExpiresAt,
+          source: draft.source,
+          timestamp: draft.timestamp,
+        },
+        onChainError: 'Chain persist failed',
+      })
+    }
+
+    const container = persisted.container
     const signatureExpiresAt = Math.floor(Date.now() / 1000) + MINT_SIGNATURE_TTL_SECONDS
     const vortexSignature = signVortex(
       container.containerHash,
@@ -2253,11 +2286,7 @@ app.post('/govern_with_solar', async (c: Context) => {
     )
     containerStore.push(container)
     latestContainerHash = container.containerHash
-
-    // Feed into Temporal Manifold
     temporalManifold.addFromContainer(container, proposalText)
-
-    // Persist container to Redis for durability across deploys
     ;(async () => {
       try {
         const client = await getRedisClient()
@@ -2272,33 +2301,6 @@ app.post('/govern_with_solar', async (c: Context) => {
       } catch { /* Redis unavailable */ }
     })()
 
-    let onChain: { txHash: string } | null = null
-    try {
-      onChain = await getChainExecutor().persistGovernedContainer(container)
-      await finishChainSave(proposalText, onChain.txHash)
-    } catch (err) {
-      await releaseChainSave(proposalText)
-      const cause = persistFailureCause(err)
-      process.stderr.write(`[govern] persist failed: ${cause}\n`)
-      if (x402Payment || claimedResume) return paidChainFailed()
-      return c.json({
-        success: true,
-        ...result,
-        temporalContainer: {
-          containerId: container.containerId,
-          containerHash: container.containerHash,
-          vortexSignature,
-          signatureRecipient: VORTEX_TREASURY,
-          signatureExpiresAt,
-          source: container.source,
-          timestamp: container.timestamp,
-        },
-        onChainError: 'Chain persist failed',
-      })
-    }
-
-    // Fire-and-forget, as before. The claim inside autoMintVortex is synchronous,
-    // so the response does not wait for the mint receipt.
     if (x402Payment) notePaymentFulfilled(x402Payment)
     void autoMintVortex(container, proposalText)
 
@@ -2313,8 +2315,8 @@ app.post('/govern_with_solar', async (c: Context) => {
         signatureExpiresAt,
         source: container.source,
         timestamp: container.timestamp,
-        onChainTx: onChain.txHash,
-        explorerUrl: `https://basescan.org/tx/${onChain.txHash}`,
+        onChainTx: persisted.txHash,
+        explorerUrl: `https://basescan.org/tx/${persisted.txHash}`,
       },
     })
   }
@@ -2904,17 +2906,32 @@ app.post('/vortex/persist', async (c: Context) => {
     const stored = containerStore.find(entry => entry.containerId.toLowerCase() === containerId.toLowerCase())
     if (!stored) return c.json({ success: false, error: 'Container not found in MCP store' }, 404)
 
-    const { txHash } = await getChainExecutor().persistStoredContainer(stored)
+    const persisted = await getChainExecutor().persistStoredContainer(stored)
+    const linked = persisted.container
+    const storedIndex = containerStore.findIndex(entry => entry.containerId.toLowerCase() === linked.containerId.toLowerCase())
+    if (storedIndex >= 0) containerStore[storedIndex] = linked
+    else containerStore.push(linked)
+    latestContainerHash = linked.containerHash
 
     try {
       const client = await getRedisClient()
-      if (client) await client.sadd(REDIS_VORTEX_KEY_REGISTERED, containerId.toLowerCase())
+      if (client) {
+        const origin = containerOriginHashField(linked.containerId, 'real')
+        await client.multi()
+          .lpush(REDIS_CONTAINER_KEY, JSON.stringify(linked))
+          .ltrim(REDIS_CONTAINER_KEY, 0, MAX_REDIS_CONTAINERS - 1)
+          .hset(origin.key, origin.field, origin.value)
+          .sadd(REDIS_VORTEX_KEY_REGISTERED, linked.containerId.toLowerCase())
+          .exec()
+      }
     } catch { /* best effort */ }
 
     return c.json({
       success: true,
-      txHash,
-      explorerUrl: `https://basescan.org/tx/${txHash}`,
+      txHash: persisted.txHash,
+      containerId: linked.containerId,
+      containerHash: linked.containerHash,
+      explorerUrl: `https://basescan.org/tx/${persisted.txHash}`,
     })
   } catch (err: any) {
     const msg = friendlyMintError(err)
