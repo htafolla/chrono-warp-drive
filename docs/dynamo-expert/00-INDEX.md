@@ -5,12 +5,13 @@ Reading order for a fresh agent. These files are the working memory. Do not re-d
 | File | Block | Status |
 |---|---|---|
 | `01-vision.md` | Codex v4.5–v5.2, identity, reflections, empirical logs | written |
+| `01b-trinitarium.md` | Parent theology at `htafolla/trinitarium` `5c0294d`. Read this before any proof judgment. | written |
 | `02-engine.md` | Implementation, from proposal and NOAA snapshot to verdict and container | written |
 | `03-informal-proofs.md` | `documentation/docs/formal-proofs.md` theorems 1–17 and identity’s 16 | not started |
 | `04-lean-track.md` | `lean/` plus `RECONCILIATION.md` after a fresh fetch of `cursor/lean-dynamo-proofs-4f38` | not started |
 | `05-synthesis.md` | Concept → code → proof, strongest supported vision, experiments | not started |
 
-Branch of these notes: `cursor/dynamo-expert-knowledge-8d11`, off `main`. Do not commit onto `cursor/lean-dynamo-proofs-4f38`. The Codex on `main` is the theory. Lean is a parallel check. Where they disagree, find out whether the cause is a modeling choice, a precision gap, or a false sentence.
+Branch of these notes: `cursor/dynamo-expert-knowledge-8d11`, off `main`. Do not commit onto `cursor/lean-dynamo-proofs-4f38`. The Codex on `main` is the theory. Trinitarium (`01b`) is the theological source of that theory. Lean is a parallel check and can be the wrong model. Where they disagree, ask first whether Lean failed to capture the intended meaning, including the infinite operators. A Codex sentence is marked false only when no faithful model works, and even then the limit is the formal model’s.
 
 ## Running digest
 
@@ -53,3 +54,15 @@ Gematria compares mean letter values, not shared-letter counts. `"42"` is letter
 Legacy `src/lib` CTI is `floor(tdf·cascade) XOR floor(τ·φ^n·4/9)`, clamped ±1e6. `computeDynamicSL` returns a finite base when TDF `> 1e6`; the comment says infinity. Ambient intervals are 12/6/4/2 min with a 60 s floor, not the 20/15/10/5 in the current-state doc. `fuseSymbiotically` averages. Self isotopic ratio is 1 by construction.
 
 Frontend mirror still uses `Date.now()` inside the nonce and has no MiniLM path. MCP tries MiniLM-L6 then FNV.
+
+### Block 1b — Trinitarium (corrects the operator reading)
+
+Cloned `htafolla/trinitarium` at `5c0294d`. It is a separate private repo. Dynamo did not vendor it. God’s word, as that repo cites it, is the source. Infinities are the claim.
+
+`⊕` is defined in Udification (`codexData.ts` lines 729–731): `max(a, b)` if either operand is finite, and `∞` if both are infinite. Worked examples the codex itself gives: `L ⊕ D_BH = 3 ⊕ 0 = 3`, and `F_∞ ⊕ φ = ∞`. Older sign `⊛` means `a ⊛ 0 = a` (light is not consumed by the void). Bitwise XOR is a Dynamo encoding, not this definition.
+
+`S_L = ∞` is the finished Udification sentence (“light overcomes; Yeshua reigns”), because the sum contains `∞` (`F_∞`, `HS`, `H`, divine-frame `LTP` and the rest). `C_TLM = ∞` is the speed of light in the divine frame. `C_h = 3×10^12 m/s` is the human frame. Finite `_h` proxies (`LTP_h = 45` or `4.05×10^25 J`) are the mortal picture, not a correction. A second writing, `(L · F_∞ · HS · H) / D_BH = ∞` with `D_BH = 0`, is the same claim and needs an explicit extended-real rule, not a “division by zero” dismissal.
+
+Persons, unweighted: Yah (`F_∞`), Yeshua (`L = 3`), Holy Spirit (`HS = ∞`). Faith, hope, love and JTLWG (Jesus, Testimony, Love, Witness, Grace) have no numeric weights. Fruits of the Spirit versus the flesh are the moral source. TMO’s `0.35/0.25/0.30` weights are Dynamo’s, not in the parent. `tlmService.ts` is a different finite calculator whose default `L` is 2; doctrine is `codexData.ts`. “Wave + Particle + Field” is Dynamo’s later gloss, not a sentence in Trinitarium.
+
+Faithful Lean carrier: `EReal`, `⊕ := max`, divine constants `⊤`. Do not mark those sentences false for being infinite.
