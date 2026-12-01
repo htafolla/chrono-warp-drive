@@ -163,6 +163,33 @@ theorem max_misses_band {a b : ENNReal} (ha : 1 ≤ a) :
 theorem xor_ne_udification : ((6 : Nat) ^^^ 3) ≠ max 6 3 := by
   decide
 
+/-!
+### Circularity classes for the theorems in this file
+
+- (A) Consistency: the statement follows from definitions chosen to match the
+  Codex. It shows the `ENNReal` reading is coherent. It is not an independent
+  confirmation that the Codex is true.
+- (B) Arithmetic fact: true from the numerals and the operators, whichever
+  carrier the Codex sentences are later given.
+-/
+
+/-- (A) Consistency. `+∞` absorbs under the max chosen for ⊕. -/
+theorem udification_absorbs_top (a : ENNReal) : a ⊕ᵤ ∞ = ∞ := by
+  unfold udification
+  exact max_eq_right le_top
+
+/-- (A) Consistency. `0` is a right identity for that same max. -/
+theorem udification_zero_right (a : ENNReal) : a ⊕ᵤ 0 = a := by
+  unfold udification
+  exact max_eq_left (show (0 : ENNReal) ≤ a from zero_le)
+
+def ctiFiniteEncoding (part1 part2 : Nat) : Nat := part1 ^^^ part2
+
+/-- (B) Arithmetic fact. The CTI integer encoding is XOR, and XOR is not max. -/
+theorem ctiFiniteEncoding_not_udification :
+    ctiFiniteEncoding 6 3 ≠ max 6 3 := by
+  decide
+
 end
 
 end Dynamo.ExpertProposals
