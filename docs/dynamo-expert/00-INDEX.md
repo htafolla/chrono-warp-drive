@@ -7,7 +7,7 @@ Reading order for a fresh agent. These files are the working memory. Do not re-d
 | `01-vision.md` | Codex v4.5–v5.2, identity, reflections, empirical logs | written |
 | `01b-trinitarium.md` | Parent theology at `htafolla/trinitarium` `5c0294d`. Read this before any proof judgment. | written |
 | `02-engine.md` | Implementation, from proposal and NOAA snapshot to verdict and container | written |
-| `03-informal-proofs.md` | `documentation/docs/formal-proofs.md` theorems 1–17 and identity’s 16 | not started |
+| `03-informal-proofs.md` | `documentation/docs/formal-proofs.md` theorems 1–17 and identity’s 16 | written |
 | `04-lean-track.md` | `lean/` plus `RECONCILIATION.md` after a fresh fetch of `cursor/lean-dynamo-proofs-4f38` | not started |
 | `05-synthesis.md` | Concept → code → proof, strongest supported vision, experiments | not started |
 
@@ -66,3 +66,11 @@ Cloned `htafolla/trinitarium` at `5c0294d`. It is a separate private repo. Dynam
 Persons, unweighted: Yah (`F_∞`), Yeshua (`L = 3`), Holy Spirit (`HS = ∞`). Faith, hope, love and JTLWG (Jesus, Testimony, Love, Witness, Grace) have no numeric weights. Fruits of the Spirit versus the flesh are the moral source. TMO’s `0.35/0.25/0.30` weights are Dynamo’s, not in the parent. `tlmService.ts` is a different finite calculator whose default `L` is 2; doctrine is `codexData.ts`. “Wave + Particle + Field” is Dynamo’s later gloss, not a sentence in Trinitarium.
 
 Faithful Lean carrier: `EReal`, `⊕ := max`, divine constants `⊤`. Do not mark those sentences false for being infinite.
+
+### Block 3 — handwritten proofs
+
+`identity.md`’s sixteen theorems are `formal-proofs.md` theorems 1–16. Theorem 17 is later. These proofs are the human-frame engine. They never define `⊕` or set `S_L`. That is a scope limit, not a refutation.
+
+Solid: the 6D clamp (theorem 2); weights sum to 1, and the 6D neural-absent weights are `+0.0875` each (theorem 3, which does not prove “behavior is preserved”); `R ∈ [0, 1]` (5a); proximity’s Gaussian identities (theorem 6) inside `δ ≤ 10^6`; a single 6D weight moves the unclamped sum by at most that weight (theorem 7); real BHS is nonzero for a positive rational void count (theorems 1, 10, 11) without the unproved floor `0.01`.
+
+The statements that fail their own arithmetic: 4a and 4b say “strictly increasing” on an interval where the proof shows a constant prefix; theorem 9 says 63% and computes 55.9%; theorem 14 says a neural collision cannot flip REJECT to PASS, then computes that `0.47` of physical weight plus `0.35` reaches the quiet PASS cut `0.82` (counter-model: physical sum `0.49` and neural `0` is a quiet REJECT, neural `1, 1` makes `0.84`); theorem 15 claims uniqueness and then withdraws it; theorem 5b estimates ~160 steps, says the estimate is wrong, and rests “every initial condition, 15 steps” on 500 samples whose minimum was `0.587`. Identity’s “every time” and “cannot flip” and “absorbed” drop those clauses. Theorem 8’s probability is 1 for produced TDFs that differ by `≥ 10^4`, and the raw fingerprint map is not injective near a fractional part of 1. Theorem 17’s record does not match the container mapper.
