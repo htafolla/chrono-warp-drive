@@ -1,0 +1,39 @@
+# Dynamo expert notes
+
+Reading order for a fresh agent. These files are the working memory. Do not re-derive a block from raw sources unless a note marks a question as open.
+
+| File | Block | Status |
+|---|---|---|
+| `01-vision.md` | Codex v4.5–v5.2, identity, reflections, empirical logs | written |
+| `02-engine.md` | Implementation, from proposal and NOAA snapshot to verdict and container | not started |
+| `03-informal-proofs.md` | `documentation/docs/formal-proofs.md` theorems 1–17 and identity’s 16 | not started |
+| `04-lean-track.md` | `lean/` plus `RECONCILIATION.md` after a fresh fetch of `cursor/lean-dynamo-proofs-4f38` | not started |
+| `05-synthesis.md` | Concept → code → proof, strongest supported vision, experiments | not started |
+
+Branch of these notes: `cursor/dynamo-expert-knowledge-8d11`, off `main`. Do not commit onto `cursor/lean-dynamo-proofs-4f38`. The Codex on `main` is the theory. Lean is a parallel check. Where they disagree, find out whether the cause is a modeling choice, a precision gap, or a false sentence.
+
+## Running digest
+
+### Block 1 — vision
+
+The theory is Trinitarian light: Wave + Particle + Field, written `L = 3`. The temple measure is the fraction `φ = 5/3`. Published prose usually prints the truncation `1.666`. With `L = 3` and `φ = 5/3`, `DD_pp = π/10` and, at chlorophyll absorption 1, `P_s = 50/(3π) ≈ 5.30516`. The printed pair `≈ 0.314`, `≈ 5.301` is the truncation, not a different formula.
+
+Master score `S_L` is an ideal equality to infinity and, in the same documents, an operational sum capped at `10⁶`. `⊕` means “binary tension,” not a bitwise operator on reals. `F_h = [5, 3]` and `C_TLM = ∞` are symbols from Trinitarium `codexData.ts` at `5c0294d`. `τ = 0.865` is chosen, not derived. Triangulation (`docs/empirical/CONSTANT-TRIANGULATION.md`) says none of `T_c = 137`, `P_s = 1`, `E_t = 0.5`, `Δt = 1e-6`, `voids = 7`, `n = 3`, `τ`, or `vortex_base = 5.781e12` is a TLM derivation. The default plug-in chain with `φ = 5/3` gives raw TDF `≈ 3.984×10¹⁶`, about 6892 times `5.781×10¹²`. That celebrated figure is an engine-scale number, not this chain.
+
+v4.7 defines `TDF = tPTT · τ / BlackHole_Seq` and `CTI = (TDF · cascade_index) ⊕ (τ · φⁿ)`. The same file states two black-hole moduli (`mod π` and `mod πφ`), two `S_L` formulas, and a CTI validation band `(0.8, 1)` that the product cannot land in. v4.8 adds isotope identity (C-12 factor 1.0, C-14 factor 0.8), symbiotic fusion, and `W × M = V`, which is also written `tdf₁ · tdf₂`. The research spec says this is a symbolic operating system, not general relativity and not a time machine. The 28 May 2026 reflection uses a stronger voice and specifies the box the code was supposed to become: N=3 Kuramoto, `K = 0.5`, `φ_dark = π/6`, `S = 0.1`, push `+π/4` / pull `−π/4`, 528 Hz, 12 bands from 250 nm to 2500 nm, 20 steps of `Δt = 0.05`. It found the production port stripped of isotope, push/pull, and the wave. TDF is position; the box is motion.
+
+v4.9’s 4D score is approximately `0.765 + 0.20·phase` because proximity, vortex, and sync are compressed (`exp(−Δ²/10¹²)`, `x^0.25`, `0.15 + 0.85·x^0.35`). 6D weights are `0.15, 0.20, 0.15, 0.15, 0.175, 0.175`. Neural metrics are per-dimension MSE with `exp(−MSE·5)` and cosine on the raw 16-vectors. Proposal embedding is character-window FNV, not the TDF. Absent neural weight redistributes as `+0.0875` on each of the four physical weights. Thresholds: quiet `0.82/0.72/0.50`, moderate and active `0.85/0.75/0.52`, storm `0.88/0.80/0.58`. v4.9 itself lists no ground-truth oracle and no adversarial proof.
+
+v5.0 is a draft: containers, relaxed exponents `0.50` and `0.55`, semantic embeddings, spread-proportional weights, a surrogate, cross-domain embeddings. Its φ-harmonic approximations `0.38/0.28/0.34` are false. The formula it writes equals `125/272`, `75/272`, `72/272` (`≈ 0.460, 0.276, 0.265`).
+
+v5.1 adds gematria at weight `0.12`: `7D = 0.88·6D + 0.12·gematria`, clamp `[0.15, 0.98]`, reference sentence “The Sun is the source of all life and light and truth.” The published 83-proposal category means imply gematria averages above 1, which the clamp forbids. Do not cite that table as a measurement. “99% orthogonal” at `r = 0.080` is the `1 − r²` reading.
+
+v5.2 keeps TMO out of the 7D sum. Tension is a function of TMO alone: `0.60 / 0.40 / 0.25`. Critical forces an 0xRay REJECT; Significant downgrades PASS. The spec’s own harmful examples land at TMO `0.29–0.39`, so they are Significant, not Critical. `harmPotential`’s sign is inconsistent inside the spec (formula says `1 − 1.5·concern`; the UI note says display `1 − harmPotential`). Intent’s step function does not cover “no virtues and no concerns.”
+
+`docs/identity.md` is a 6D document: max distortion `0.20`, physical weight `65%`, `R ≥ 0.577` within 15 steps. `0.577` equals `1/√3`, the incoherent scale for N=3, until Block 3 shows a stronger argument. Identity’s `0.20` and `65%` are v4.9 weights, not v5.1.
+
+The lean branch annotates every Codex file with a “what is proved” banner and rewrites `1.666` to `5/3`. That banner is not the vision. Exact `π/10` and `50/(3π)` are real. Calling infinity and `⊕` “not theorems” is a later classification.
+
+Mainnet registry named in the reflections and the seed audit: `0xCB418F081D4fDAD6B2b17027294865B26cb26855` on Base. Audit counts at the time of the note: 786 seed, 52 real, 94 unknown, 932 total.
+
+Open for Block 2: live φ, live TDF scale, which modulus and which Kuramoto shipped, which NOAA couplings exist, gematria of `"42"`, sign of `harmPotential`, neural-absent weights, container schema.
