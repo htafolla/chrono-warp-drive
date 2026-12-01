@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { jsonSafeScore } from '@/lib/divineFrame';
 import { TPTTv4_6Result } from '@/types/blurrn-v4-6';
 
 interface ExperimentMetrics {
@@ -37,7 +38,7 @@ export function useExperimentLogger() {
           TDF_value: tdfValue,
           tau: tpttResult.v46_components?.tau || 0,
           BlackHole_Seq: tpttResult.v46_components?.BlackHole_Seq || 0,
-          S_L: tpttResult.v46_components?.S_L || 0,
+          S_L: jsonSafeScore(tpttResult.v46_components?.S_L),
           E_t_growth: tpttResult.v46_components?.E_t_growth || 0
         },
         time_shift_metrics: {
@@ -68,9 +69,7 @@ export function useExperimentLogger() {
         .insert(experimentData);
       
       if (error) {
-        console.warn('Backend insert failed, using localStorage fallback:', error);
-        
-        // Fallback to localStorage
+        // Fallback to localStorage. JSON keeps the string ∞; a raw Infinity would be null.
         const fallbackData = {
           ...experimentData,
           created_at: new Date().toISOString(),
@@ -91,26 +90,9 @@ export function useExperimentLogger() {
         return { success: true, fallback: true, data: fallbackData };
       }
       
-      console.log('✅ Experiment logged to backend:', {
-        tdf: tdfValue.toExponential(2),
-        status,
-        breakthrough: breakthrough_validated
-      });
-      
       return { success: true, fallback: false, data: experimentData };
       
     } catch (error) {
-      console.error('Experiment logging failed completely:', error);
-      
-      // Emergency console log for debugging
-      console.log('📊 TDF Experiment Metrics (fallback):', {
-        TDF: metrics.tdf_value.toExponential(2),
-        FPS: metrics.fps,
-        Memory: `${(metrics.memory_usage / 1024 / 1024).toFixed(1)}MB`,
-        Cycle: metrics.cycle_number,
-        Vertices: metrics.vertex_count
-      });
-      
       return { success: false, fallback: true, error };
     }
   }, []);
@@ -118,7 +100,6 @@ export function useExperimentLogger() {
   const exportFallbackExperiments = useCallback(() => {
     const fallbackData = localStorage.getItem('tdf_experiments_fallback');
     if (!fallbackData) {
-      console.warn('No fallback experiments to export');
       return null;
     }
     
@@ -138,7 +119,6 @@ export function useExperimentLogger() {
 
   const clearFallbackExperiments = useCallback(() => {
     localStorage.removeItem('tdf_experiments_fallback');
-    console.log('Fallback experiments cleared');
   }, []);
 
   return {

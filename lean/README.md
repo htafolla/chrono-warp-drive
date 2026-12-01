@@ -62,13 +62,16 @@ The Codex still prints its own approximations. Lean proves those approximations 
 
 Phase alignment in the current-state note is the clamped Kuramoto order parameter. `proposalHash` is SHA-256. Ambient base intervals are 2, 4, 6, and 12 minutes. If either 7D neural input is ≤ 0, the other five weights are rescaled so they sum to 1.
 
-Not given a formal meaning, because the text does not fix one:
+Given a formal meaning on `ENNReal` in `Dynamo.ExpertProposals`. These are class (A): the carrier was chosen to match the Codex, so the theorems show coherence, not an independent confirmation.
 
-- `S_L = ∞`, and every formula that adds or divides by `C_TLM = ∞` or `F_∞` (`LTP`, `SUF`, `LEO`, `DHQ`).
-- `⊕` applied to real TDF values, including `CTI = (TDF × cascade_index) ⊕ (τ × φ^n)`.
+- `⊕` is `max`. `S_L = ∞`. `C_TLM`, `F_∞`, `HS`, and `H` are `∞`. `LTP`, `SUF` (including at distance 0), `LEO`, `DHQ`, and Codex `WSH` are `∞`.
+- The CTI numeric pipeline is not that operator. It is bitwise XOR, clamped, and it is not called `⊕`. Neither XOR nor `max` lands in the open interval `(4/5, 1)` under the hypotheses in `xor_misses_band` and `max_misses_band` (class (B)).
+
+Still not a formal confirmation of a measurement:
+
 - Empirical fit numbers that come from a private proposal set (`r = 0.080`, “99% orthogonal”, spreads, win rates).
 - Learned neural embeddings, “light flows time”, and the rest of the temple narrative.
-- The printed CTI band `0.8 < CTI < 1` as a theorem. There is no definition of `CTI` on which it could be proved.
+- Solar predictiveness of a score. That is class (D). The CTI band `(0.8, 1)` is not in this list: under XOR, and under `max` once an operand is at least 1, the band is empty (class (B)).
 
 `computeFullTDF` now returns 0 when the black-hole sequence is 0. Sync efficiency is clamped to `[0, 1]`. The proposal fingerprint no longer reads the clock. The fingerprint collision at the top of a bin is unchanged.
 

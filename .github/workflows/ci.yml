@@ -98,7 +98,7 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    needs: [typecheck, test, mcp-typecheck, mcp-test]
+    needs: [typecheck, test, mcp-typecheck, mcp-test, lean]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -108,22 +108,45 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-  # Lean proofs of the core engine. Not a dependency of `deploy`: the version
-  # bump stays on the Node `build` job, and only on main. This job cannot push.
+  # The only `lean` job. It replaced the lean-action job from PR #36.
+  # Two `lean:` keys are invalid workflow YAML. Elan is the v4.5.0 release
+  # tarball, checked by sha256. The compiler is `lean/lean-toolchain`.
   lean:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: leanprover/lean-action@v1
+      - name: Install elan v4.5.0
+        run: |
+          curl -fsSL -o elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan.tar.gz" | sha256sum -c
+          tar -xzf elan.tar.gz
+          ./elan-init -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Cache Lake and Mathlib oleans
+        uses: actions/cache@v4
         with:
-          lake-package-directory: lean
-          test: "false"
-          lint: "false"
+          path: |
+            lean/.lake
+            ~/.cache/mathlib
+          key: lean-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}
+          restore-keys: |
+            lean-${{ hashFiles('lean/lean-toolchain') }}-
+            lean-
+      - name: Install the pinned Lean toolchain
+        working-directory: lean
+        run: elan toolchain install "$(tr -d '[:space:]' < lean-toolchain)"
+      - name: Fetch the Mathlib cache
+        working-directory: lean
+        run: lake exe cache get
+      - name: Build, including the axiom audit
+        working-directory: lean
+        run: lake build
 
   deploy:
-    needs: build
+    needs: [build, lean]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     permissions:

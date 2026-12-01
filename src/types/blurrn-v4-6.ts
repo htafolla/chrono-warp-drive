@@ -10,7 +10,8 @@ export interface TDFComponents {
   TDF_value: number;          // Target: ~5.781e12
   tau: number;               // Time dilation factor ≈ 0.865
   BlackHole_Seq: number;     // ≈ 0.793 from (3 * voids * φ^n) % π
-  S_L: number;               // Dynamic system score (uncapped when TDF > 1e6)
+  S_L: number;               // Divine-frame score. +∞. Not the 10^6 display cap.
+  S_L_human_display: number; // Finite display proxy, capped at 10^6. Not S_L.
   E_t_growth: number;        // exp(cycle/50) * growth_rate_multiplier
 }
 

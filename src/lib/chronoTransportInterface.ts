@@ -3,6 +3,7 @@
 
 import { PHI } from './temporalCalculator';
 import { PHOTON_FACTOR } from './tlmConstants';
+import { udification } from './udification';
 import { 
   computeDualBlackHoleSync, 
   computeTDF, 
@@ -39,9 +40,24 @@ export const computeCascadeIndex = (voids: number, n: number): number => {
 };
 
 /**
- * Compute CTI using XOR operation
- * Formula: CTI = (TDF × cascade_index) ⊕ (τ × φ^n)
- * Phase 6: part2 multiplied by PHOTON_FACTOR (4/9)
+ * Finite integer encoding for the CTI numeric pipeline.
+ *
+ * Bitwise XOR of two floored parts, then clamped to ±10^6.
+ * This is not Udification. Udification ⊕ is `udification` (max, ∞ absorbing).
+ * The modeling-layer band (0.8, 1) is not a target of this encoding: XOR of
+ * whole numbers cannot land there, and the clamp is ±10^6. That band is an
+ * engine issue, not a Codex sentence. Phase 6 still multiplies the second
+ * part by PHOTON_FACTOR (4/9) before the floor.
+ */
+export const ctiFiniteEncoding = (part1: number, part2: number): number => {
+  const encoded = part1 ^ part2;
+  const CTI_MAX = 1e6;
+  return Math.max(Math.min(encoded, CTI_MAX), -CTI_MAX);
+};
+
+/**
+ * CTI numeric pipeline. The value is `ctiFiniteEncoding`, not ⊕.
+ * Callers that need Udification should call `udification`.
  */
 export const computeCTI = (
   tdf: number,
@@ -50,17 +66,13 @@ export const computeCTI = (
   phi: number,
   n: number
 ): number => {
-  // Convert to integers for XOR operation
   const part1 = Math.floor(tdf * cascadeIndex);
   const part2 = Math.floor(tau * Math.pow(phi, n) * PHOTON_FACTOR);
-  
-  // XOR operation
-  const cti = part1 ^ part2;
-  
-  // Clamp to prevent overflow
-  const CTI_MAX = 1e6;
-  return Math.max(Math.min(cti, CTI_MAX), -CTI_MAX);
+  return ctiFiniteEncoding(part1, part2);
 };
+
+/** Re-export so CTI callers can reach ⊕ without treating the encoding as ⊕. */
+export { udification };
 
 /**
  * Compute quantum entanglement metric
