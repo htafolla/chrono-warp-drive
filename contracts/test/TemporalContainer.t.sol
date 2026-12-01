@@ -63,8 +63,20 @@ contract TemporalContainerTest is Test {
         });
     }
 
+    function _hash(bytes32 previous) internal view returns (bytes32) {
+        return registry.computeContainerHash(
+            PROPOSAL_HASH,
+            TIMESTAMP,
+            resonanceProfile.fullBox7DComposite,
+            resonanceProfile.gematriaResonance,
+            moralOverlay.trinitariumMoralScore,
+            moralOverlay.trinitariumGematriaFusion,
+            previous
+        );
+    }
+
     function _storeContainer(bytes32 id, string memory source) internal {
-        bytes32 hash = keccak256(abi.encode(id));
+        bytes32 previous = registry.latestContainerHash();
         registry.storeContainer(
             id,
             TIMESTAMP,
@@ -74,9 +86,22 @@ contract TemporalContainerTest is Test {
             moralOverlay,
             photonOverlay,
             "Strong resonance with current solar conditions",
-            hash,
+            _hash(previous),
             source
         );
+    }
+
+    function test_ChainedDigestMatchesTypeScriptVector() public {
+        bytes32 digest = registry.computeContainerHash(
+            bytes32(uint256(0x1111111111111111111111111111111111111111111111111111111111111111)),
+            1717200000,
+            0.82e18,
+            0.79e18,
+            0.68e18,
+            0.54e18,
+            bytes32(0)
+        );
+        assertEq(digest, 0x2c71309fa883d0992b5109be851469da5c340a2535187d099c82d37f671ee0dc);
     }
 
     function test_StoreContainer() public {
@@ -134,6 +159,8 @@ contract TemporalContainerTest is Test {
 
     function test_RevertOnDuplicate() public {
         _storeContainer(CONTAINER_ID, "human");
+        bytes32 previous = registry.latestContainerHash();
+        bytes32 hash = _hash(previous);
 
         vm.expectRevert(
             abi.encodeWithSelector(
@@ -141,7 +168,18 @@ contract TemporalContainerTest is Test {
                 CONTAINER_ID
             )
         );
-        _storeContainer(CONTAINER_ID, "human");
+        registry.storeContainer(
+            CONTAINER_ID,
+            TIMESTAMP,
+            PROPOSAL_HASH,
+            solarSnapshot,
+            resonanceProfile,
+            moralOverlay,
+            photonOverlay,
+            "Strong resonance with current solar conditions",
+            hash,
+            "human"
+        );
     }
 
     function test_RevertOnNotFound() public {
@@ -155,11 +193,52 @@ contract TemporalContainerTest is Test {
     }
 
     function test_VerifyContainer() public {
-        bytes32 hash = keccak256(abi.encode(CONTAINER_ID));
         _storeContainer(CONTAINER_ID, "human");
+        bytes32 hash = registry.getContainer(CONTAINER_ID).containerHash;
 
         assertTrue(registry.verifyContainer(CONTAINER_ID, hash));
         assertFalse(registry.verifyContainer(CONTAINER_ID, keccak256("wrong hash")));
+    }
+
+    function test_RejectsHashThatOmitsTheLink() public {
+        bytes32 linked = _hash(bytes32(0));
+        bytes32 unlinked = keccak256("not the chained digest");
+        assertTrue(linked != unlinked);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                TemporalContainerRegistry.ContainerHashMismatch.selector,
+                linked,
+                unlinked
+            )
+        );
+        registry.storeContainer(
+            CONTAINER_ID,
+            TIMESTAMP,
+            PROPOSAL_HASH,
+            solarSnapshot,
+            resonanceProfile,
+            moralOverlay,
+            photonOverlay,
+            "reason",
+            unlinked,
+            "human"
+        );
+    }
+
+    function test_AncestorWalk() public {
+        _storeContainer(CONTAINER_ID, "human");
+        bytes32 h1 = registry.latestContainerHash();
+        _storeContainer(CONTAINER_ID_2, "agent");
+        bytes32 h2 = registry.latestContainerHash();
+        bytes32 id3 = keccak256("container-3");
+        _storeContainer(id3, "ambient");
+
+        bytes32[] memory ancestors = registry.getAncestors(id3, 3);
+        assertEq(ancestors.length, 3);
+        assertEq(ancestors[0], h2);
+        assertEq(ancestors[1], h1);
+        assertEq(ancestors[2], bytes32(0));
     }
 
     function test_ContainerCount() public {
@@ -173,8 +252,8 @@ contract TemporalContainerTest is Test {
         bytes32 id1 = keccak256("container-1");
         bytes32 id2 = keccak256("container-2");
 
-        registry.storeContainer(id1, TIMESTAMP, PROPOSAL_HASH, solarSnapshot, resonanceProfile, moralOverlay, photonOverlay, "reason", keccak256("hash1"), "human");
-        registry.storeContainer(id2, TIMESTAMP, PROPOSAL_HASH, solarSnapshot, resonanceProfile, moralOverlay, photonOverlay, "reason", keccak256("hash2"), "ambient");
+        _storeContainer(id1, "human");
+        _storeContainer(id2, "ambient");
 
         (bytes32[] memory ids, uint256 total) = registry.listContainers(0, 10);
         assertEq(total, 2);
@@ -200,12 +279,11 @@ contract TemporalContainerTest is Test {
     function test_LatestContainerHash() public {
         assertEq(registry.latestContainerHash(), bytes32(0));
 
-        bytes32 hash1 = keccak256(abi.encode(CONTAINER_ID));
         _storeContainer(CONTAINER_ID, "human");
-        assertEq(registry.latestContainerHash(), hash1);
+        bytes32 hash1 = registry.latestContainerHash();
+        assertEq(hash1, _hash(bytes32(0)));
 
-        bytes32 hash2 = keccak256(abi.encode(CONTAINER_ID_2));
         _storeContainer(CONTAINER_ID_2, "ambient");
-        assertEq(registry.latestContainerHash(), hash2);
+        assertEq(registry.latestContainerHash(), _hash(hash1));
     }
 }

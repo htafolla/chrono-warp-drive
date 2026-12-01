@@ -1,4 +1,5 @@
 import { createHash } from 'crypto'
+import { encodeAbiParameters, parseAbiParameters } from 'viem'
 import type { EnhancedGovernanceDecision } from './dynamoSolarGovernance.js'
 import type { StructuredDerivativeProposal } from './structuredProposal.js'
 import { PHOTON_FACTOR } from './tlmConstants.js'
@@ -60,6 +61,157 @@ const SCALE_1E18 = 1e18
 const XRAY_SCALE = 1e9
 const KP_SCALE = 1e2
 const PHOTON_SCALE = 1e9
+
+/** Genesis link: 32 zero bytes. Matches `latestContainerHash` before the first store. */
+export const ZERO_CONTAINER_HASH = '0x' + '0'.repeat(64)
+
+/**
+ * `Math.round((4/9) * 1e9)`. Same constant as
+ * `TemporalContainerRegistry.PHOTON_FACTOR_SCALED`.
+ */
+export const PHOTON_FACTOR_SCALED = BigInt(Math.round(PHOTON_FACTOR * PHOTON_SCALE))
+
+export type ContainerHashScheme = 'chained' | 'legacy'
+
+export interface ContainerCommitment {
+  proposalHash: `0x${string}`
+  timestamp: bigint
+  resonance7D: bigint
+  gematria: bigint
+  moral: bigint
+  fusion: bigint
+  photonFactorScaled: bigint
+  previousContainerHash: `0x${string}`
+}
+
+function asBytes32(hex: string): `0x${string}` {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) {
+    throw new Error('expected a 32-byte hex digest')
+  }
+  return hex as `0x${string}`
+}
+
+/**
+ * Chained digest. Same bytes as `computeContainerHash` in
+ * `contracts/TemporalContainer.sol`: sha256(abi.encode(... previousContainerHash)).
+ * Changing the payload or any earlier digest changes this value.
+ */
+export function chainedContainerHash(commitment: ContainerCommitment): string {
+  const encoded = encodeAbiParameters(
+    parseAbiParameters('bytes32, uint256, uint256, uint256, uint256, uint256, uint256, bytes32'),
+    [
+      commitment.proposalHash,
+      commitment.timestamp,
+      commitment.resonance7D,
+      commitment.gematria,
+      commitment.moral,
+      commitment.fusion,
+      commitment.photonFactorScaled,
+      commitment.previousContainerHash,
+    ],
+  )
+  return '0x' + createHash('sha256').update(Buffer.from(encoded.slice(2), 'hex')).digest('hex')
+}
+
+/**
+ * Pre-fix digest: SHA-256 of the JSON object that did not include
+ * `previousContainerHash`. Historical containers still match this.
+ * The link is not part of the preimage, so this scheme does not carry a
+ * tamper forward to later records.
+ */
+export function legacyContainerHash(input: {
+  proposalHash: string
+  timestamp: number
+  resonance7D: number
+  gematria: number
+  moral: number
+  fusion: number
+}): string {
+  return '0x' + createHash('sha256')
+    .update(JSON.stringify({
+      proposalHash: input.proposalHash,
+      timestamp: input.timestamp,
+      resonance7D: input.resonance7D,
+      gematria: input.gematria,
+      moral: input.moral,
+      fusion: input.fusion,
+      photonFactor: PHOTON_FACTOR,
+    }))
+    .digest('hex')
+}
+
+export function commitmentFromContainer(container: ContainerVortex): ContainerCommitment {
+  return {
+    proposalHash: asBytes32(container.proposalHash),
+    timestamp: BigInt(Math.floor(container.timestamp)),
+    resonance7D: scaleToUint256(container.resonanceProfile.fullBox7DComposite),
+    gematria: scaleToUint256(container.resonanceProfile.gematriaResonance),
+    moral: scaleToUint256(container.moralOverlay.trinitariumMoralScore),
+    fusion: scaleToUint256(container.moralOverlay.trinitariumGematriaFusion),
+    photonFactorScaled: PHOTON_FACTOR_SCALED,
+    previousContainerHash: asBytes32(container.previousContainerHash || ZERO_CONTAINER_HASH),
+  }
+}
+
+/**
+ * Recompute the digest from the payload. A chained record matches
+ * `chainedContainerHash`. A container stored before the link was committed
+ * matches `legacyContainerHash` and is reported as `legacy`.
+ */
+export function verifyContainerRecord(container: ContainerVortex): {
+  valid: boolean
+  scheme: ContainerHashScheme | 'none'
+} {
+  let chained = ''
+  try {
+    chained = chainedContainerHash(commitmentFromContainer(container))
+  } catch {
+    chained = ''
+  }
+  if (chained && chained.toLowerCase() === container.containerHash.toLowerCase()) {
+    return { valid: true, scheme: 'chained' }
+  }
+  const legacy = legacyContainerHash({
+    proposalHash: container.proposalHash,
+    timestamp: container.timestamp,
+    resonance7D: container.resonanceProfile.fullBox7DComposite,
+    gematria: container.resonanceProfile.gematriaResonance,
+    moral: container.moralOverlay.trinitariumMoralScore,
+    fusion: container.moralOverlay.trinitariumGematriaFusion,
+  })
+  if (legacy.toLowerCase() === container.containerHash.toLowerCase()) {
+    return { valid: true, scheme: 'legacy' }
+  }
+  return { valid: false, scheme: 'none' }
+}
+
+/**
+ * Walk `previousContainerHash` through `records`, keyed by `containerHash`.
+ * Slot 0 is the parent digest. A zero digest, or a digest with no record,
+ * ends the walk; the remaining slots are the zero digest. This is the
+ * off-chain form of `getAncestors`.
+ */
+export function getAncestorHashes(
+  records: readonly ContainerVortex[],
+  containerHash: string,
+  count: number,
+): string[] {
+  const byHash = new Map(records.map(record => [record.containerHash.toLowerCase(), record]))
+  const start = byHash.get(containerHash.toLowerCase())
+  if (!start || count <= 0) return []
+  const out: string[] = []
+  let current = start.previousContainerHash
+  for (let i = 0; i < count; i++) {
+    out.push(current)
+    const normalized = current.toLowerCase()
+    if (normalized === ZERO_CONTAINER_HASH || !byHash.has(normalized)) {
+      for (let j = i + 1; j < count; j++) out.push(ZERO_CONTAINER_HASH)
+      break
+    }
+    current = byHash.get(normalized)!.previousContainerHash
+  }
+  return out
+}
 
 function scaleToUint256(value: number): bigint {
   return BigInt(Math.round(value * SCALE_1E18))
@@ -138,17 +290,17 @@ export function governanceToContainer(
     .update(proposalHash + timestamp.toString())
     .digest('hex')
 
-  const containerHash = '0x' + createHash('sha256')
-    .update(JSON.stringify({
-      proposalHash,
-      timestamp,
-      resonance7D: resonanceProfile.fullBox7DComposite,
-      gematria: resonanceProfile.gematriaResonance,
-      moral: moralOverlay.trinitariumMoralScore,
-      fusion: moralOverlay.trinitariumGematriaFusion,
-      photonFactor: PHOTON_FACTOR,
-    }))
-    .digest('hex')
+  const previousContainerHash = previousHash ?? ZERO_CONTAINER_HASH
+  const containerHash = chainedContainerHash({
+    proposalHash: asBytes32(proposalHash),
+    timestamp: BigInt(timestamp),
+    resonance7D: scaleToUint256(resonanceProfile.fullBox7DComposite),
+    gematria: scaleToUint256(resonanceProfile.gematriaResonance),
+    moral: scaleToUint256(moralOverlay.trinitariumMoralScore),
+    fusion: scaleToUint256(moralOverlay.trinitariumGematriaFusion),
+    photonFactorScaled: PHOTON_FACTOR_SCALED,
+    previousContainerHash: asBytes32(previousContainerHash),
+  })
 
   return {
     containerId,
@@ -159,7 +311,7 @@ export function governanceToContainer(
     moralOverlay,
     hammerReason: decision.hammerReason ?? '',
     vortexMessage: decision.vortexMessage,
-    previousContainerHash: previousHash ?? '0x' + '0'.repeat(64),
+    previousContainerHash,
     containerHash,
     source,
     photonFactorApplied: true,

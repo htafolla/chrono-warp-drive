@@ -12,7 +12,7 @@ import { createGovernanceRouter, evaluateGovernance } from './governance'
 import { dynamoSolarGovernance, getPublicFeed, getHistory, getHistoryStats, REDIS_HISTORY_PERMANENT_KEY } from './lib/dynamoSolarGovernance.js'
 import { isStructuredProposal, extractProposalText } from './lib/structuredProposal.js'
 import { ambientField } from './lib/ambientField.js'
-import { governanceToContainer, determineSource, hashProposalText } from './lib/temporalContainer.js'
+import { governanceToContainer, determineSource, hashProposalText, chainedContainerHash, commitmentFromContainer, ZERO_CONTAINER_HASH } from './lib/temporalContainer.js'
 import { claimChainSave, finishChainSave, releaseChainSave, replayChainSave } from './lib/chainSaveLedger.js'
 import type { ContainerVortex } from './lib/temporalContainer.js'
 import { containerOriginHashField, originFromRedisHash, SEED_ROUTE_SOURCE, REDIS_CONTAINER_ORIGIN_KEY } from './lib/containerOrigin.js'
@@ -99,7 +99,7 @@ function persistAuthFrom(c: Context): PersistHttpAuth {
 const NEURAL_FUSION_URL = process.env.NEURAL_FUSION_URL || 'https://neural-fusion-backend-production.up.railway.app'
 
 const containerStore: ContainerVortex[] = []
-let latestContainerHash = '0x' + '0'.repeat(64)
+let latestContainerHash = ZERO_CONTAINER_HASH
 
 export function rememberContainerForTests(container: ContainerVortex): void {
   const id = container.containerId.toLowerCase()
@@ -110,7 +110,7 @@ export function rememberContainerForTests(container: ContainerVortex): void {
 
 export function resetBootMemoryForTests(): void {
   containerStore.length = 0
-  latestContainerHash = '0x' + '00'.repeat(64)
+  latestContainerHash = ZERO_CONTAINER_HASH
 }
 
 const REDIS_CONTAINER_KEY = 'dynamo:containers'
@@ -4743,11 +4743,17 @@ mountDevSeedRoute(app, async (c: Context) => {
         hammerReason: verdict === 'PASS' ? 'Strong alignment verified' :
                        verdict === 'NEEDS_REVISION' ? 'Partial alignment detected' :
                        'Poor alignment - major revision needed',
-        previousContainerHash: '0x' + '0'.repeat(64),
-        containerHash: '0x' + createHash('sha256').update(`container-data-${i}-${Date.now()}-${r()}`).digest('hex'),
+        previousContainerHash: ZERO_CONTAINER_HASH,
+        containerHash: ZERO_CONTAINER_HASH,
         source: sources[Math.floor(r() * sources.length)],
       }
     })
+    let previousHash = ZERO_CONTAINER_HASH
+    for (const seeded of containers) {
+      seeded.previousContainerHash = previousHash
+      seeded.containerHash = chainedContainerHash(commitmentFromContainer(seeded))
+      previousHash = seeded.containerHash
+    }
 
     const results: {
       id: string
@@ -4810,6 +4816,12 @@ mountDevSeedRoute(app, async (c: Context) => {
               intentAlignment: params.moralOverlay.intentAlignment,
               trinitariumGematriaFusion: params.moralOverlay.trinitariumGematriaFusion,
               moralNumerologicalTension: params.moralOverlay.moralNumerologicalTension,
+            },
+            {
+              photonFactorApplied: params.photonOverlay.photonFactorApplied,
+              dualBlackHoleTotal: params.photonOverlay.dualBlackHoleTotal,
+              phaseCoherence: params.photonOverlay.phaseCoherence,
+              cti: params.photonOverlay.cti,
             },
             params.hammerReason,
             params.containerHash as `0x${string}`,

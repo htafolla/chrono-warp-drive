@@ -114,6 +114,11 @@ export function governanceToContainer(
     .update(proposalHash + timestamp.toString())
     .digest('hex')
 
+  // Canonical chained digest (sha256 of the ABI payload, including
+  // previousContainerHash) lives in mcp/lib/temporalContainer.ts and
+  // contracts/TemporalContainer.sol. This frontend mirror commits to the
+  // same link so a copied record cannot drop its predecessor.
+  const previousContainerHash = previousHash ?? '0x' + '0'.repeat(64)
   const containerHash = '0x' + createHash('sha256')
     .update(JSON.stringify({
       proposalHash,
@@ -122,6 +127,7 @@ export function governanceToContainer(
       gematria: resonanceProfile.gematriaResonance,
       moral: moralOverlay.trinitariumMoralScore,
       fusion: moralOverlay.trinitariumGematriaFusion,
+      previousContainerHash,
     }))
     .digest('hex')
 
@@ -133,7 +139,7 @@ export function governanceToContainer(
     resonanceProfile,
     moralOverlay,
     hammerReason: decision.hammerReason ?? '',
-    previousContainerHash: previousHash ?? '0x' + '0'.repeat(64),
+    previousContainerHash,
     containerHash,
     source,
   }

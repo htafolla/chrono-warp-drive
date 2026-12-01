@@ -27,6 +27,32 @@
   },
   {
     "type": "function",
+    "name": "PHOTON_FACTOR_SCALED",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "PHOTON_SCALE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "SCALE_1E18",
     "inputs": [],
     "outputs": [
@@ -50,6 +76,55 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "computeContainerHash",
+    "inputs": [
+      {
+        "name": "proposalHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "resonance7D",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "gematria",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "moral",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "fusion",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "previousContainerHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "pure"
   },
   {
     "type": "function",
@@ -281,6 +356,33 @@
                 "name": "moralNumerologicalTension",
                 "type": "string",
                 "internalType": "string"
+              }
+            ]
+          },
+          {
+            "name": "photonOverlay",
+            "type": "tuple",
+            "internalType": "struct TemporalContainerRegistry.PhotonOverlay",
+            "components": [
+              {
+                "name": "photonFactorApplied",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "dualBlackHoleTotal",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "phaseCoherence",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "cti",
+                "type": "int256",
+                "internalType": "int256"
               }
             ]
           },
@@ -546,6 +648,33 @@
         ]
       },
       {
+        "name": "_photonOverlay",
+        "type": "tuple",
+        "internalType": "struct TemporalContainerRegistry.PhotonOverlay",
+        "components": [
+          {
+            "name": "photonFactorApplied",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "dualBlackHoleTotal",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "phaseCoherence",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "cti",
+            "type": "int256",
+            "internalType": "int256"
+          }
+        ]
+      },
+      {
         "name": "_hammerReason",
         "type": "string",
         "internalType": "string"
@@ -627,6 +756,12 @@
         "type": "string",
         "indexed": false,
         "internalType": "string"
+      },
+      {
+        "name": "photonFactorApplied",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
       }
     ],
     "anonymous": false
@@ -656,6 +791,22 @@
     "inputs": [
       {
         "name": "containerId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ContainerHashMismatch",
+    "inputs": [
+      {
+        "name": "expected",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "provided",
         "type": "bytes32",
         "internalType": "bytes32"
       }

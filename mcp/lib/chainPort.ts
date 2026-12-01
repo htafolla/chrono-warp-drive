@@ -345,6 +345,12 @@ class LiveChainExecutor implements ChainExecutor {
             trinitariumGematriaFusion: params.moralOverlay.trinitariumGematriaFusion,
             moralNumerologicalTension: params.moralOverlay.moralNumerologicalTension,
           },
+          {
+            photonFactorApplied: params.photonOverlay.photonFactorApplied,
+            dualBlackHoleTotal: params.photonOverlay.dualBlackHoleTotal,
+            phaseCoherence: params.photonOverlay.phaseCoherence,
+            cti: params.photonOverlay.cti,
+          },
           params.hammerReason || '',
           params.containerHash as `0x${string}`,
           params.source || 'ambient',
