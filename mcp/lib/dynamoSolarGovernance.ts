@@ -7,12 +7,12 @@ import { getRedisClient } from '../pubsub.js'
 import { computeFullGematriaDecomposition } from './temporalManifold.js'
 import { generateVortexMessage } from './vortexMessage.js'
 import type { GematriaDecomposition } from './temporalManifold.js'
+import { commitHistoryPush, HistoryArchiveError, maintainPermanentTail, readHistoryCounters } from './historyArchive.js'
+import { openHistoryBucket } from './historyBucket.js'
 
 const REDIS_HISTORY_KEY = 'dynamo:history'
-export const REDIS_HISTORY_PERMANENT_KEY = 'dynamo:history:permanent'
+export { REDIS_HISTORY_PERMANENT_KEY } from './historyArchive.js'
 const REDIS_FEED_KEY = 'dynamo:feed'
-const REDIS_COUNTER_PASSING = 'dynamo:history:passing'
-const REDIS_COUNTER_REJECTED = 'dynamo:history:rejected'
 const MAX_REDIS_ENTRIES = 10000
 const MAX_FEED_REDIS_ENTRIES = 500
 
@@ -142,14 +142,9 @@ async function storeInRedis(entry: HistoryEntry): Promise<void> {
     const client = await getRedisClient()
     if (!client) return
     const raw = JSON.stringify(entry)
-    const rec = entry.response.recommendation
-    const cmds = client.multi()
-      .lpush(REDIS_HISTORY_KEY, raw)
-      .ltrim(REDIS_HISTORY_KEY, 0, MAX_REDIS_ENTRIES - 1)
-      .rpush(REDIS_HISTORY_PERMANENT_KEY, raw)
-    if (rec === 'PASS') cmds.incr(REDIS_COUNTER_PASSING)
-    else if (rec === 'REJECT') cmds.incr(REDIS_COUNTER_REJECTED)
-    await cmds.exec()
+    const rec = entry.response.recommendation ?? ''
+    await commitHistoryPush(client, raw, rec, MAX_REDIS_ENTRIES)
+    await maintainPermanentTail(client, openHistoryBucket())
   } catch {
     // Redis unavailable — silently degrade
   }
@@ -213,26 +208,26 @@ export function getResonanceHistory(key: string): Array<{ score: number; timesta
 }
 
 /**
- * Return the N most recent full history entries from Redis.
- * Falls back to in-memory publicFeed if Redis unavailable.
+ * Exact permanent-history counts. After migration the total is the counter, not the trimmed tail.
+ * Falls back to the in-memory feed only when Redis itself is unavailable.
  */
-export async function getHistoryStats(): Promise<{ total: number; passing: number; rejected: number; revision: number }> {
+export async function getHistoryStats(): Promise<{ total: number; passing: number; rejected: number; revision: number; archived: number; tail: number }> {
   try {
     const client = await getRedisClient()
-    if (!client) return { total: 0, passing: 0, rejected: 0, revision: 0 }
-
-    // Total = exact count of the never-trimmed permanent list
-    const total = await client.llen(REDIS_HISTORY_PERMANENT_KEY)
-
-    // Counters were seeded from the capped list; incr'd on each new proposal
-    const passing = Number(await client.get(REDIS_COUNTER_PASSING) ?? 0)
-    const rejected = Number(await client.get(REDIS_COUNTER_REJECTED) ?? 0)
-    const revision = total - passing - rejected
-    return { total, passing, rejected, revision }
-  } catch {
+    if (!client) return { total: 0, passing: 0, rejected: 0, revision: 0, archived: 0, tail: 0 }
+    return await readHistoryCounters(client)
+  } catch (err) {
+    if (err instanceof HistoryArchiveError) throw err
     const feed = publicFeed
     const rev = feed.filter(e => e.recommendation !== 'PASS' && e.recommendation !== 'REJECT').length
-    return { total: feed.length, passing: feed.filter(e => e.recommendation === 'PASS').length, rejected: feed.filter(e => e.recommendation === 'REJECT').length, revision: rev }
+    return {
+      total: feed.length,
+      passing: feed.filter(e => e.recommendation === 'PASS').length,
+      rejected: feed.filter(e => e.recommendation === 'REJECT').length,
+      revision: rev,
+      archived: 0,
+      tail: feed.length,
+    }
   }
 }
 

@@ -9,7 +9,8 @@ import { createWalletClient, createPublicClient } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { publish, subscribe, getRedisClient } from './pubsub'
 import { createGovernanceRouter, evaluateGovernance } from './governance'
-import { dynamoSolarGovernance, getPublicFeed, getHistory, getHistoryStats, REDIS_HISTORY_PERMANENT_KEY } from './lib/dynamoSolarGovernance.js'
+import { dynamoSolarGovernance, getPublicFeed, getHistory, getHistoryStats } from './lib/dynamoSolarGovernance.js'
+import { historyBackupResponse, historyMigrateResponse } from './lib/historyHttp.js'
 import { isStructuredProposal, extractProposalText } from './lib/structuredProposal.js'
 import { ambientField } from './lib/ambientField.js'
 import { governanceToContainer, determineSource, hashProposalText, chainedContainerHash, commitmentFromContainer, ZERO_CONTAINER_HASH } from './lib/temporalContainer.js'
@@ -2453,14 +2454,26 @@ app.get('/history/stats', async (c: Context) => {
 app.get('/history/backup', async (c: Context) => {
   const client = await getRedisClient()
   if (!client) return c.json({ success: false, error: 'Redis unavailable' }, 503)
-  const entries = await client.lrange(REDIS_HISTORY_PERMANENT_KEY, 0, -1)
-  const stats = await getHistoryStats()
-  return c.json({
-    success: true,
-    timestamp: new Date().toISOString(),
-    entries: entries.map(e => { try { return JSON.parse(e) } catch { return null } }).filter(Boolean),
-    ...stats,
-  })
+  try {
+    return await historyBackupResponse(client)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Backup failed'
+    return c.json({ success: false, error: message }, 503)
+  }
+})
+
+app.post('/history/archive/migrate', async (c: Context) => {
+  const auth = authorizeWrite(c.req.header('authorization'))
+  if (!auth.ok) {
+    const status = 'status' in auth ? auth.status : 401
+    const error = 'error' in auth ? auth.error : 'Unauthorized'
+    return c.json({ success: false, error }, status)
+  }
+  const client = await getRedisClient()
+  if (!client) return c.json({ success: false, error: 'Redis unavailable' }, 503)
+  const body: unknown = await c.req.json().catch(() => null)
+  const result = await historyMigrateResponse(client, body)
+  return c.json(result.body, result.status as ContentfulStatusCode)
 })
 
 app.get('/call_connected_tool', (c: Context) => {
