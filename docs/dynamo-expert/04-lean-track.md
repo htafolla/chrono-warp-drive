@@ -4,7 +4,11 @@ Fetched `origin/cursor/lean-dynamo-proofs-4f38` at `4c48b7dd` (1 Dec 2026, “do
 
 Toolchain: Lean `v4.36.0`, Mathlib `v4.36.0`. `Dynamo.AxiomAudit` rejects any declaration in the `Dynamo` namespace that depends on an axiom other than `propext`, `Classical.choice`, and `Quot.sound`. That bans `sorry` and `native_decide`. The carrier is `Rat` and `Real`, not binary64, except where an integer below `2^53` is modeled exactly. SHA-256 is an abstract injective digest.
 
-The checker’s own README says it did **not** give `⊕`, `S_L = ∞`, `C_TLM = ∞`, or `F_∞` a meaning. Those rows are **Open** in the reconciliation, with the explicit why-line “a choice of model. It is not a counterexample.” That is the right status for a checker that stayed inside the reals. It is not a proof that the Codex sentences are false. `01b` supplies the missing meaning: `⊕` is max on the extended reals, and the divine constants are `+∞`. Block 6 builds that model. It is not in this package.
+The checker’s own README says it did **not** give `⊕`, `S_L = ∞`, `C_TLM = ∞`, or `F_∞` a meaning. Those rows are **Open** in the reconciliation, with the explicit why-line “a choice of model. It is not a counterexample.” That is the right status for a checker that stayed inside the reals. It is not a proof that the Codex sentences are false.
+
+The carrier for those sentences is `ENNReal` (`ℝ≥0∞`), not `EReal` and not `ℝ`. On `ENNReal`, `max` has `0` as identity and `∞` as absorber, a positive multiple of `∞` is `∞`, and `a / 0 = ∞` when `a ≠ 0` (`ENNReal.div_zero`). The real encoding of division by zero returns `0`, which would make the product form of `S_L` come out `0`, the opposite of the Codex. `01b` named `EReal` before that division fact was checked. Block 6 uses `ENNReal`. Addendum 2 of `codexData.ts` (the line at 619) says the symbols reflect vastness. They are not a picture of God.
+
+`τ`, CTI, TDF, `DD_pp`, `P_s`, `tPTT`, and Kuramoto are Blurrn additions. They are not in `codexData.ts`. A row about them is a row about the child, not about Udification.
 
 ---
 

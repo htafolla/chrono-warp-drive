@@ -9,7 +9,8 @@ Reading order for a fresh agent. These files are the working memory. Do not re-d
 | `02-engine.md` | Implementation, from proposal and NOAA snapshot to verdict and container | written |
 | `03-informal-proofs.md` | `documentation/docs/formal-proofs.md` theorems 1–17 and identity’s 16 | written |
 | `04-lean-track.md` | `lean/` at `4c48b7dd`, including `RECONCILIATION.md` | written |
-| `05-synthesis.md` | Concept → code → proof, strongest supported vision, experiments | not started |
+| `05-synthesis.md` | Concept → code → proof, strongest supported vision, experiments | written |
+| `06-divergence.md` | Formula-by-formula timeline, intended form, and `ENNReal` proposals | written |
 
 Branch of these notes: `cursor/dynamo-expert-knowledge-8d11`, off `main`. Do not commit onto `cursor/lean-dynamo-proofs-4f38`. The Codex on `main` is the theory. Trinitarium (`01b`) is the theological source of that theory. Lean is a parallel check and can be the wrong model. Where they disagree, ask first whether Lean failed to capture the intended meaning, including the infinite operators. A Codex sentence is marked false only when no faithful model works, and even then the limit is the formal model’s.
 
@@ -17,7 +18,9 @@ Branch of these notes: `cursor/dynamo-expert-knowledge-8d11`, off `main`. Do not
 
 ### Block 1 — vision
 
-The theory is Trinitarian light: Wave + Particle + Field, written `L = 3`. The temple measure is the fraction `φ = 5/3`. Published prose usually prints the truncation `1.666`. With `L = 3` and `φ = 5/3`, `DD_pp = π/10` and, at chlorophyll absorption 1, `P_s = 50/(3π) ≈ 5.30516`. The printed pair `≈ 0.314`, `≈ 5.301` is the truncation, not a different formula.
+Superseded where it conflicts with `01b` and Block 6. `L = 3` is the Trinity in `codexData.ts` (Father, Son, Holy Spirit). Wave + Particle + Field is a Dynamo gloss. `⊕` is `max` on `ENNReal`, not “binary tension” and not XOR. The divine constants are `+∞`.
+
+The theory, in the Blurrn pages, was written as Trinitarian light with `L = 3`. The temple measure is the fraction `φ = 5/3`. Published prose usually prints the truncation `1.666`. With `L = 3` and `φ = 5/3`, `DD_pp = π/10` and, at chlorophyll absorption 1, `P_s = 50/(3π) ≈ 5.30516`. The printed pair `≈ 0.314`, `≈ 5.301` is the truncation, not a different formula.
 
 Master score `S_L` is an ideal equality to infinity and, in the same documents, an operational sum capped at `10⁶`. `⊕` means “binary tension,” not a bitwise operator on reals. `F_h = [5, 3]` and `C_TLM = ∞` are symbols from Trinitarium `codexData.ts` at `5c0294d`. `τ = 0.865` is chosen, not derived. Triangulation (`docs/empirical/CONSTANT-TRIANGULATION.md`) says none of `T_c = 137`, `P_s = 1`, `E_t = 0.5`, `Δt = 1e-6`, `voids = 7`, `n = 3`, `τ`, or `vortex_base = 5.781e12` is a TLM derivation. The default plug-in chain with `φ = 5/3` gives raw TDF `≈ 3.984×10¹⁶`, about 6892 times `5.781×10¹²`. That celebrated figure is an engine-scale number, not this chain.
 
@@ -84,3 +87,13 @@ Proved exactly or as the exact form of a rounding: `DD_pp = π/10`, the two `DD_
 Disagrees, and the counterexample matches the text rather than a failed model: WSH alternate is a different polynomial; 4a/4b are not strict on the constant prefix; theorem 9’s 63% contradicts its own 55.9%; theorem 14/identity can flip a quiet REJECT (`0.49` physical, neural 0) to PASS (`0.84`) by setting both neural inputs to 1; theorem 15’s uniqueness is false for any positive rational base. `calSync 2 > 1`, while `calSync` on `(−∞, 1]` is at most 1. Push at equal phases does not cancel (`sin(π/6+π/4)` on both sides). Fingerprint collapses near fractional part 1.
 
 The Lean branch’s 7D code rescales when both neural inputs are 0. `main` does not. Both still pass `0.5, 0.5` for a missing sun embedding, so that branch does not run on the hammer. The checker’s “nonce is not a timestamp” describes its tree; `main` still mixes `floor(timestampMs/1000)`.
+
+### Blocks 5 and 6 — synthesis and the `ENNReal` proposals
+
+Divine frame, proved in `lean/Dynamo/ExpertProposals.lean` on `ENNReal`: `⊕ᵤ` is `max`, `3 ⊕ᵤ 0 = 3`, `F_∞ ⊕ᵤ φ = ∞`, `C_TLM = ∞`, `15 * ∞ = ∞`, the Udification sum `sL = ∞`, and `(L · F_∞ · HS · H) / 0 = ∞` by `ENNReal.div_zero`. On `ℝ`, division by zero is the encoding that returns `0`, which is the wrong `S_L`. Lesson 2’s `45 · C^2` equals `4.05×10^26` at `C = 3×10^12`, not the printed `4.05×10^25`, and tends to `+∞` as `C` does. Integer XOR misses `(4/5, 1)` because no natural number lies there. `max` misses that interval once either operand is at least `1`. `6 XOR 3 ≠ max(6, 3)`.
+
+`τ`, CTI, TDF, `DD_pp`, `P_s`, `tPTT`, and Kuramoto are Blurrn. They are not in `codexData.ts`. Blurrn’s departures from the constants table: XOR for `⊕`, `D_BH` as a bit, `F_∞` as “a large constant,” `W/B/T/HS/H` as `[0, 1]` weights, `S_L` capped at `10^6`, `SUF = 0` at `D = 0`, wave-harmony `WSH` instead of `(L × F_h) × C_TLM`, `L` glossed as Wave+Particle+Field, and `F_h` used as `5` where the table stores `[5, 3]`. `2a617dc3` pointed at `tlmService` (fallback `L = 2`). `67da04c5` pointed the constants back at `codexData.ts`.
+
+Flagged, not resolved: three `DHQ` formulas; the `LTP_h` power of ten; the puzzle’s `R_f`; Exodus 25:23–30 is the table, while `2½ : 1½ = 5 : 3` is the ark in Exodus 25:10.
+
+`lake build` of the package, including `Dynamo.AxiomAudit`, completed with no `sorry`. The engine was not changed.
