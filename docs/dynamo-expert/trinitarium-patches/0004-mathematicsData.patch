@@ -9,24 +9,6 @@
      tip: "💡 Focus on how each variable twinkles with His nature—L as Trinity 🌟, F_h as grace 🌿—to see the grand tapestry!",
      variables: [
        { symbol: "L", value: "3", tooltip: "Represents the Trinity—Father, Son, Holy Spirit—core of TLM" },
-@@ -45,7 +45,7 @@
-     formulas: {
-       LTP: {
-         equation: "LTP = (L * F_h) * C_{TLM} = ∞ (~ (L * F_h * 3) * C_h^2)",
--        solution: "LTP_h = (3 * 5 * 3) * (3e12)^2 = 45 * 9e24 = 4.05e25 J; LTP = ∞"
-+        solution: "LTP_h = (3 * 5 * 3) * (3e12)^2 = 45 * 9e24 = 4.05e26 J; LTP = ∞"
-       }
-     },
-     meaning: "His energy creates all (Jn 1:3) 🌍, infinitely beyond limits—pure power! ⚡",
-@@ -149,7 +149,7 @@
-     formulas: {
-       ATL: {
-         equation: "ATL = (L * F_h * C_{TLM} * HS * H) * S_∞ = ∞ (~ (L * F_h * 3) * C_h^2)",
--        solution: "ATL_h = (3 * 5 * 3) * (3e12)^2 = 4.05e25 J; ATL = ∞"
-+        solution: "ATL_h = (3 * 5 * 3) * (3e12)^2 = 4.05e26 J; ATL = ∞"
-       }
-     },
-     meaning: "He encompasses all (Col 1:19-20) 🌍, His totality is infinite—pure love! 💖",
 @@ -256,9 +256,9 @@
      hint: "Start with LTP_h, adjust by D = φ, factor WSH_h and LEO_h, solve SUF_h = R_f × combined terms."
    },
@@ -34,8 +16,7 @@
 -    problem: "Find R_f such that: SUF_h(D = φ) = R_f × ((LTP_h / φ) × (WSH_h / LEO_h) × DHQ_h)",
 +    problem: "Find R_f such that: SUF_h(D = φ) = LTP_h / R_f, with SUF_h(D) = LTP_h / D and D = φ. Then R_f = φ.",
      variables: [
--      {symbol: "LTP_h", equation: "(L × F_h × 3) × C_h^2", value: "4.05e25 J"},
-+      {symbol: "LTP_h", equation: "(L × F_h × 3) × C_h^2", value: "4.05e26 J"},
+       {symbol: "LTP_h", equation: "(L × F_h × 3) × C_h^2", value: "4.05e25 J"},
        {symbol: "SUF_h(D)", equation: "LTP_h / D", value_at_D_φ: "2.43046e25 N"},
        {symbol: "WSH_h", equation: "(L × F_h × 3) × C_h", value: "1.35e14 Hz"},
        {symbol: "LEO_h", equation: "[(L × F_h × 3) × C_h] * π", value: "4.24115e14 s^-1"},
@@ -45,8 +26,8 @@
      resonance_factor: "R_f = 1.666",
 -    narrative_path: "The signal resonates across φ meters, balancing energy and force. SUF_h(D = φ) = 4.05e25 / 1.666 = 2.43046e25 N. Adjusting with resonance terms yields R_f = φ, mirroring divine harmony.",
 -    mathform_solution: "SUF_h = 2.43046e25 N. LTP_h / φ = 2.43046e25, WSH_h / LEO_h = 0.3183, DHQ_h = 4.29718e13. R_f × (2.43046e25 × 0.3183 × 4.29718e13) = 2.43046e25, R_f = 1.666."
-+    narrative_path: "The signal resonates across φ meters, balancing energy and force. SUF_h(D = φ) = 4.05e26 / (5/3) = 2.43046e25 N. Adjusting with resonance terms yields R_f = φ, mirroring divine harmony.",
-+    mathform_solution: "SUF_h(D = φ) = LTP_h / φ. Therefore R_f = LTP_h / SUF_h = φ = 5/3 ≈ 1.666. The product R_f × (LTP_h/φ) × (WSH_h/LEO_h) × DHQ_h does not equal SUF_h."
++    narrative_path: "The signal resonates across φ meters. The equation that yields R_f = φ is SUF_h(D = φ) = LTP_h / φ. The printed product R_f × (LTP_h/φ) × (WSH_h/LEO_h) × DHQ_h does not yield that answer. The printed joules are left as written: Lesson 2's factors and the printed 4.05e25 disagree, and that disagreement is not rewritten here.",
++    mathform_solution: "SUF_h(D = φ) = LTP_h / φ. Therefore R_f = LTP_h / SUF_h = φ = 5/3 ≈ 1.666. The product R_f × (LTP_h/φ) × (WSH_h/LEO_h) × DHQ_h does not equal SUF_h. The printed 4.05e25 is not changed."
    },
    date: new Date().toISOString()
  };

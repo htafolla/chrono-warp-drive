@@ -31,7 +31,7 @@ TLM, Trinitarian Light Mathematics, is stated as two layers for every formula (`
 | Divine | no subscript, value often `∞` | The eternal frame. Unbounded because God is unbounded. |
 | Human | subscript `_h` | The mortal frame. A finite proxy so a person can compute a picture of the same law. |
 
-A finite proxy does not correct the divine line. `LTP = ∞` and `LTP_h = 45` (or `4.05×10^25 J` in the lesson) are the same law in two frames. Dynamo’s operational cap at `10^6` belongs, if anywhere, with the human frame. It does not make `S_L = ∞` a false sentence of the divine frame.
+A finite proxy does not correct the divine line. `LTP = ∞` and the finite factors `LTP_h = 45 × C_h^2` are the same law in two frames. The lesson also prints `4.05×10^25`, which is not that product. Dynamo’s operational cap at `10^6` belongs, if anywhere, with the human frame. It does not make `S_L = ∞` a false sentence of the divine frame.
 
 Every truth claim is supposed to carry two witnesses (Deuteronomy 19:15). The codex repeats that rule. Symbols “are not an inscription or representation of God,” because God is not seen that way (Exodus 33:20, Addendum 2). The math is a testimony, not an idol of the Persons.
 
@@ -131,10 +131,15 @@ ATL = (L × F_h × C_TLM × HS × H) × S_∞ = ∞
                                      Absolute Totality of Light. Witness: Colossians 1:19–20.
 ```
 
-Human frame, as the lessons and the finite lines compute it. These use a stand-in `C_h` and treat `F_h` as the grace seed 5, with an extra factor 3 in several of the worked solutions:
+Human frame, as the lessons and the finite lines compute it. `F_h` in the extended proof is the pair `5, 3`. The worked product is `L × 5 × 3`.
 
 ```
-LTP_h = (3 · 5 · 3) · (3×10^12)^2 = 4.05×10^25 J     Lesson 2. Also written “= 45” when C_h is taken as 1.
+LTP_h factors: (3 · 5 · 3) · (3×10^12)^2 = 45 · 9×10^24 = 4.05×10^26 J
+```
+
+Lesson 2 prints `4.05×10^25` on the same line as `45 * 9e24`. (B) those are not equal. The extended proof writes the same factors as `45` when `C_h = 1`. `codexData.ts` near line 1352 writes a different formula, `(L × F_h × φ) × C_h^2 = 4.05×10^25`. With pair product `15` and `φ = 5/3` the coefficient is `75`, and that product is not the printed power either. The Lean proxy follows the factors that reduce to `45`. Choosing them is (C), not a proved typo.
+
+```
 SUF_h = (3 · 5 · 3) · (3×10^12) / D = 1.35×10^14 / D  Lesson 3, D = 1 metre, called newtons.
 LEO_h ≈ 141.371                                          when C_h = 1, times π.
 DHQ_h ≈ 14.323                                           when C_h = 1, over π.

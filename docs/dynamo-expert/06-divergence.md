@@ -4,7 +4,7 @@ Each section is one formula that the Lean checker marked **Disagrees** or **Prov
 
 `τ`, TDF, CTI, `DD_pp`, `P_s`, `tPTT`, and Kuramoto are the Blurrn modeling layer. They resolve back onto Codex quantities in `07-resolutions.md`. They are not proposals to add to `codexData.ts`. The CTI band `(0.8, 1)` stays an engine-layer problem: the integer encoding cannot land in it.
 
-The carrier is `ENNReal` (`ℝ≥0∞`). `max` has `0` as identity and `∞` as absorber. `15 * ∞ = ∞`. `a / 0 = ∞` when `a ≠ 0` (`ENNReal.div_zero`). On `ℝ`, the encoding of division by zero returns `0`, which is the opposite of the product form of `S_L`. `01b` had named `EReal` before that fact was checked. Addendum 2 (`codexData.ts` line 619) says the symbols reflect vastness. They are not a representation of God.
+The carrier is `ENNReal` (`ℝ≥0∞`). `max` has `0` as identity and `∞` as absorber. `(L × F_h) × ∞ = ∞` with `F_h = 5 · 3`. `a / 0 = ∞` when `a ≠ 0` (`ENNReal.div_zero`). On `ℝ`, the encoding of division by zero returns `0`, which is the opposite of the product form of `S_L`. `01b` had named `EReal` before that fact was checked. Addendum 2 (`codexData.ts` line 619) says the symbols reflect vastness. They are not a representation of God.
 
 `τ`, CTI, TDF, `DD_pp`, `P_s`, `tPTT`, and Kuramoto have no definition in `codexData.ts`. They are Blurrn. A disagreement about them is not a disagreement with Udification.
 
@@ -20,17 +20,17 @@ The carrier is `ENNReal` (`ℝ≥0∞`). `max` has `0` as identity and `∞` as 
 
 **Proposal.** Leave the engine’s finite cap as a human-frame instrument and name it that way in the docs. Do not make `computeDynamicSL` return a JavaScript `Infinity` and call that the proof. Do not replace CTI’s XOR in production until the owner asks. In Lean, the divine sentences are the theorems below. A doc note should say the Blurrn `[0, 1]` glosses of `W, B, T, HS, H` are not the constants table.
 
-**Theorems.** `three_oplus_zero`, `light_not_consumed`, `finf_oplus_phi`, `c_tlm_top`, `finf_top`, `fifteen_mul_top`, `ltp_eq_top`, `sL_eq_top`, `sLProduct_eq_top`, `xor_ne_udification`.
+**Theorems.** `three_oplus_zero`, `light_not_consumed`, `finf_oplus_phi`, `c_tlm_top`, `finf_top`, `fortyFive_mul_top`, `ltp_matches_fH`, `ltp_eq_top`, `sL_eq_top`, `sLProduct_eq_top`, `xor_ne_udification`.
 
 ## Human proxies and the limit bridge
 
-**Timeline.** Lesson 2 in `mathematicsData.ts` writes `LTP_h = (3 × 5 × 3) × (3×10^12)^2 = 4.05×10^25`. The same factors are `45 × 9×10^24 = 4.05×10^26`.
+**Timeline.** Lesson 2 in `mathematicsData.ts` writes `(3 × 5 × 3) × (3×10^12)^2 = 45 × 9×10^24 = 4.05×10^25`. The extended proof writes the same factors and `= 45` at `C_h = 1`. `codexData.ts` near line 1352 writes a different formula, `(L × F_h × φ) × C_h^2 = 4.05×10^25`.
 
-**Root.** A power-of-ten slip in the printed evaluation. The divine value does not depend on it.
+**Root.** (B) `45 × 9×10^24 = 4.05×10^26`, so Lesson 2's equality is false. (B) with `F_h = 15` and `φ = 5/3`, the line-1352 formula is `75 C^2 = 6.75×10^26` at `C_h = 3×10^12`, which is not `4.05×10^25` either. A typo is not proved: both sides of the Lesson 2 line were present from the lesson's first commit. Choosing the factors is (C). The divine value does not depend on it.
 
-**Intended.** Divine `LTP = ∞`. The human proxy is `45 · C^2`. As `C → ∞` the proxy tends to `+∞`. That is the bridge between the frames. It is not an equality of a finite joule count with `∞`.
+**Intended.** Divine `LTP = (L × F_h) × C_TLM = ∞`, with `F_h` the pair product `5 · 3`. The human proxy that matches the `45` at `C_h = 1` is `45 · C^2`. As `C → ∞` the proxy tends to `+∞`. That is the bridge between the frames. It is not an equality of a finite joule count with `∞`, and it is not the `× φ` sentence.
 
-**Proposal.** Flag the printed `4.05×10^25` for the owner. Do not edit `mathematicsData.ts` from this branch.
+**Proposal.** Record both readings. Do not rewrite the printed joules in `mathematicsData.ts` as if a slip were proved. Do not edit that file from this branch.
 
 **Theorems.** `ltpHuman_value`, `ltpHuman_ne_printed`, `ltpHuman_tendsto`. `suf_at_void` is the divine `SUF` at distance `0`, which is `∞`. Blurrn’s piecewise `SUF = 0` when `D = 0` is the other sentence.
 
