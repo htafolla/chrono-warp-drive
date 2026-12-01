@@ -8,7 +8,7 @@
  * a display proxy. It is not the meaning of S_L.
  */
 
-import { C_TLM, F_h, L } from './tlmConstants'
+import { C_TLM, F_h, L, PHI } from './tlmConstants'
 
 export const HUMAN_FRAME_SL_DISPLAY_CAP = 1e6
 
@@ -37,3 +37,21 @@ export function divineSUF(_distance: number): number {
 
 /** Human-frame product (L × F_h[0] × F_h[1]) × C_h is not computed here. */
 export const divineFrameFactors = { L, F_h, C_TLM } as const
+
+/**
+ * Codex WSH: (L × F_h) × C_TLM.
+ * On the divine frame the context is +∞ and the finite factors are positive,
+ * so the value is +∞. (A) Consistency with that definition, not a new measurement.
+ */
+export function divineWSH(): number {
+  return Number.POSITIVE_INFINITY
+}
+
+/**
+ * Blurrn variant, not Codex WSH.
+ * (L + φ + π)(wave + harmony), with the weights the variant actually used.
+ * Those weights are not the constants-table W = 2 and H = +∞.
+ */
+export function blurrnWaveHarmony(waveWeight: number, harmonyWeight: number): number {
+  return (L + PHI + Math.PI) * (waveWeight + harmonyWeight)
+}

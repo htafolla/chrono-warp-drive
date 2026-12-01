@@ -196,6 +196,26 @@ theorem human_frame_proxies : W = 2 ∧ B = 3153 ∧ Tword = 3153 := by
 theorem human_display_cap_ne_top : (1000000 : ENNReal) ≠ ∞ := by
   exact ENNReal.natCast_ne_top 1000000
 
+/-- Blurrn's wave-harmony polynomial. Not Codex `WSH`. -/
+def blurrnWsh (wave harmony : ENNReal) : ENNReal :=
+  (L + phi + piE) * (wave + harmony)
+
+/-- (B) Arithmetic fact, on the chosen carrier: the Blurrn polynomial at
+wave 1 and harmony 0 is not `∞`, while Codex `WSH` is. -/
+theorem blurrn_wsh_at_unit_ne_top : blurrnWsh 1 0 ≠ ∞ := by
+  unfold blurrnWsh
+  simp only [show (1 : ENNReal) + 0 = 1 from by simp, mul_one]
+  refine ENNReal.add_ne_top.mpr ?_
+  refine ⟨ENNReal.add_ne_top.mpr ?_, piE_ne_top⟩
+  unfold L phi
+  constructor
+  · exact ENNReal.natCast_ne_top 3
+  · exact div_ne_top (ENNReal.natCast_ne_top 5) (by norm_num)
+
+theorem blurrn_wsh_ne_codex : blurrnWsh 1 0 ≠ wshDivine := by
+  rw [wshDivine_eq_top]
+  exact blurrn_wsh_at_unit_ne_top
+
 /-- (A) Consistency. Divine SUF at distance 0 is `∞`, not the finite encoding `0`. -/
 theorem suf_at_void_ne_zero : suf 0 ≠ 0 := by
   rw [suf_at_void]

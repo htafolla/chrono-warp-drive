@@ -19,8 +19,13 @@ import {
   T as mcpT,
   W as mcpW,
 } from '../../mcp/lib/tlmConstants'
-import { divineSL, divineSUF, humanFrameDisplaySL } from '../lib/divineFrame'
-import { divineSL as mcpDivineSL, divineSUF as mcpDivineSUF } from '../../mcp/lib/divineFrame'
+import { blurrnWaveHarmony, divineSL, divineSUF, divineWSH, humanFrameDisplaySL } from '../lib/divineFrame'
+import {
+  blurrnWaveHarmony as mcpBlurrn,
+  divineSL as mcpDivineSL,
+  divineSUF as mcpDivineSUF,
+  divineWSH as mcpDivineWSH,
+} from '../../mcp/lib/divineFrame'
 import { calculateTDFComponents, computeDynamicSL } from '../lib/temporalDisplacementFactor'
 
 describe('two-frame constants', () => {
@@ -52,6 +57,15 @@ describe('two-frame constants', () => {
     expect(humanFrameDisplaySL(5e12)).toBe(1e6)
     expect(humanFrameDisplaySL(12)).toBe(12)
     expect(humanFrameDisplaySL(Number.POSITIVE_INFINITY)).toBe(1e6)
+  })
+
+  it('uses Codex WSH as infinity and keeps the Blurrn polynomial as a variant', () => {
+    expect(divineWSH()).toBe(Number.POSITIVE_INFINITY)
+    expect(mcpDivineWSH()).toBe(Number.POSITIVE_INFINITY)
+    const variant = (3 + 5 / 3 + Math.PI) * (1 + 0)
+    expect(blurrnWaveHarmony(1, 0)).toBeCloseTo(variant)
+    expect(mcpBlurrn(1, 0)).toBeCloseTo(variant)
+    expect(blurrnWaveHarmony(1, 0)).not.toBe(divineWSH())
   })
 
   it('does not let a small TDF turn S_L back into the cap', () => {
