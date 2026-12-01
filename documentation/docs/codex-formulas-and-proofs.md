@@ -14,7 +14,7 @@ The temple ratio is written `5/3` here. This markdown file cannot import the Typ
 
 | Symbol | Value | Name | Origin | Dynamo Implementation |
 |--------|-------|------|--------|----------------------|
-| L | 3 | Trinity constant (Wave + Particle + Field) | Codex | `vortexMath.ts`, `kuramotoOscillators.ts` |
+| L | 3 | Yeshua's Light, the Holy Trinity (Father, Son, Holy Spirit) | Codex | `tlmConstants.ts`, `vortexMath.ts`, `kuramotoOscillators.ts` |
 | φ | 5/3 | Temple measure | Codex | `vortexMath.ts`, `wavePropagation.ts`, `neuralFusion.ts`, `temporalBlurrnSignal.ts`, `deterministicUtils.ts` |
 | τ | 0.865 | Time displacement factor | Codex | `vortexMath.ts`, `temporalBlurrnSignal.ts` |
 | π | 3.14159 | Order constant | Mathematics | Throughout (mod operations, Kuramoto) |

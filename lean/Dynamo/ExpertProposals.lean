@@ -221,6 +221,15 @@ theorem suf_at_void_ne_zero : suf 0 ≠ 0 := by
   rw [suf_at_void]
   simp
 
+/-- Finite frequency as stored in the constants table. -/
+def fH : List Nat := [5, 3]
+
+/-- (A) Consistency. `F_h` is the pair `[5, 3]`, matching `codexData.ts`. -/
+theorem fH_pair : fH = [5, 3] := rfl
+
+/-- (B) Arithmetic fact. That pair is not the one-element list `[5]`. -/
+theorem fH_not_singleton : fH ≠ [5] := by decide
+
 def ctiFiniteEncoding (part1 part2 : Nat) : Nat := part1 ^^^ part2
 
 /-- (B) Arithmetic fact. The CTI integer encoding is XOR, and XOR is not max. -/
