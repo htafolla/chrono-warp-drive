@@ -8,7 +8,7 @@ Reading order for a fresh agent. These files are the working memory. Do not re-d
 | `01b-trinitarium.md` | Parent theology at `htafolla/trinitarium` `5c0294d`. Read this before any proof judgment. | written |
 | `02-engine.md` | Implementation, from proposal and NOAA snapshot to verdict and container | written |
 | `03-informal-proofs.md` | `documentation/docs/formal-proofs.md` theorems 1–17 and identity’s 16 | written |
-| `04-lean-track.md` | `lean/` plus `RECONCILIATION.md` after a fresh fetch of `cursor/lean-dynamo-proofs-4f38` | not started |
+| `04-lean-track.md` | `lean/` at `4c48b7dd`, including `RECONCILIATION.md` | written |
 | `05-synthesis.md` | Concept → code → proof, strongest supported vision, experiments | not started |
 
 Branch of these notes: `cursor/dynamo-expert-knowledge-8d11`, off `main`. Do not commit onto `cursor/lean-dynamo-proofs-4f38`. The Codex on `main` is the theory. Trinitarium (`01b`) is the theological source of that theory. Lean is a parallel check and can be the wrong model. Where they disagree, ask first whether Lean failed to capture the intended meaning, including the infinite operators. A Codex sentence is marked false only when no faithful model works, and even then the limit is the formal model’s.
@@ -74,3 +74,13 @@ Faithful Lean carrier: `EReal`, `⊕ := max`, divine constants `⊤`. Do not mar
 Solid: the 6D clamp (theorem 2); weights sum to 1, and the 6D neural-absent weights are `+0.0875` each (theorem 3, which does not prove “behavior is preserved”); `R ∈ [0, 1]` (5a); proximity’s Gaussian identities (theorem 6) inside `δ ≤ 10^6`; a single 6D weight moves the unclamped sum by at most that weight (theorem 7); real BHS is nonzero for a positive rational void count (theorems 1, 10, 11) without the unproved floor `0.01`.
 
 The statements that fail their own arithmetic: 4a and 4b say “strictly increasing” on an interval where the proof shows a constant prefix; theorem 9 says 63% and computes 55.9%; theorem 14 says a neural collision cannot flip REJECT to PASS, then computes that `0.47` of physical weight plus `0.35` reaches the quiet PASS cut `0.82` (counter-model: physical sum `0.49` and neural `0` is a quiet REJECT, neural `1, 1` makes `0.84`); theorem 15 claims uniqueness and then withdraws it; theorem 5b estimates ~160 steps, says the estimate is wrong, and rests “every initial condition, 15 steps” on 500 samples whose minimum was `0.587`. Identity’s “every time” and “cannot flip” and “absorbed” drop those clauses. Theorem 8’s probability is 1 for produced TDFs that differ by `≥ 10^4`, and the raw fingerprint map is not injective near a fractional part of 1. Theorem 17’s record does not match the container mapper.
+
+### Block 4 — Lean checker at `4c48b7dd`
+
+Parallel checker on `Rat`/`Real`, not binary64. Axiom audit bans `sorry`. It does **not** model `⊕`, `S_L = ∞`, `C_TLM`, or `F_∞`. Those rows are Open, “a choice of model, not a counterexample.” `01b` fills the meaning; Block 6 proves it. Do not read the Open rows as refutations.
+
+Proved exactly or as the exact form of a rounding: `DD_pp = π/10`, the two `DD_pp` writings agree, `P_s = 50/(3π)` at chlorophyll 1, `5/3 − 1.666 = 1/1500`, 6D weights sum to 1, clamp `[0.15, 0.98]`, `R ∈ [0, 1]`, real BHS nonzero for a positive rational void count, fingerprint in `0 .. 10^8−1`, produced TDF below `2^53`, TMO axes sum to `9/10`, tension cuts partition, harm clamp, momentum weights, chained digest breaks on tamper, legacy digest does not.
+
+Disagrees, and the counterexample matches the text rather than a failed model: WSH alternate is a different polynomial; 4a/4b are not strict on the constant prefix; theorem 9’s 63% contradicts its own 55.9%; theorem 14/identity can flip a quiet REJECT (`0.49` physical, neural 0) to PASS (`0.84`) by setting both neural inputs to 1; theorem 15’s uniqueness is false for any positive rational base. `calSync 2 > 1`, while `calSync` on `(−∞, 1]` is at most 1. Push at equal phases does not cancel (`sin(π/6+π/4)` on both sides). Fingerprint collapses near fractional part 1.
+
+The Lean branch’s 7D code rescales when both neural inputs are 0. `main` does not. Both still pass `0.5, 0.5` for a missing sun embedding, so that branch does not run on the hammer. The checker’s “nonce is not a timestamp” describes its tree; `main` still mixes `floor(timestampMs/1000)`.
