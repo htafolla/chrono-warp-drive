@@ -1,5 +1,8 @@
 # Blurrn Quantum Codex v5.2 — Trinitarium Moral Overlay + 0xRay Integration
 
+
+> **What is proved.** `L = 3` and `φ = 5/3` are exact. With those values, `DD_pp = π/10` and, when chlorophyll absorption is 1, `P_s = 50/(3π)`. Claims that set `S_L` or `C_TLM` equal to infinity, that apply `⊕` to real TDF terms (including CTI), or that quote a fit from a private proposal set are interpretations or empirical notes, not theorems. A neural embedding is a learned model, not a closed form.
+
 **Version:** v5.2  
 **Author:** @blaze0x1  
 **Status:** Production — Deployed  

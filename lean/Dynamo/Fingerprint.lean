@@ -194,11 +194,9 @@ def clampTDF (x : Rat) : Rat :=
 def computeTDF (tptt bhs : Rat) : Rat :=
   if bhs = 0 then 0 else clampTDF (tptt * tau * (1 / bhs))
 
-/-- The division inside `computeFullTDF`, as an option, so the missing guard
-    is visible. The TypeScript function does not return an option; a zero
-    divisor becomes `Infinity` / `NaN` in IEEE-754. -/
-def computeFullRaw (tptt bhs : Rat) : Option Rat :=
-  if bhs = 0 then none else some (tptt * tau * (1 / bhs))
+/-- `guardedRawTdf` in `vortexMath.ts`. A zero divisor yields 0. -/
+def computeFullRaw (tptt bhs : Rat) : Rat :=
+  if bhs = 0 then 0 else tptt * tau * (1 / bhs)
 
 theorem computeTDF_bounds (tptt bhs : Rat) :
     -(10 ^ 15 : Rat) ≤ computeTDF tptt bhs ∧ computeTDF tptt bhs ≤ 10 ^ 15 := by
@@ -213,8 +211,8 @@ theorem computeTDF_bounds (tptt bhs : Rat) :
 theorem computeTDF_zero (tptt : Rat) : computeTDF tptt 0 = 0 := by
   simp [computeTDF]
 
-theorem entry_points_disagree_at_zero (tptt : Rat) :
-    computeTDF tptt 0 = 0 ∧ computeFullRaw tptt 0 = none := by
+theorem guards_agree_at_zero (tptt : Rat) :
+    computeTDF tptt 0 = 0 ∧ computeFullRaw tptt 0 = 0 := by
   constructor
   · exact computeTDF_zero tptt
   · simp [computeFullRaw]

@@ -102,12 +102,23 @@ theorem proposal_bhs_ne_zero (n : ℕ) : bhs 7 n ≠ 0 :=
     efficiency in `[0, 1]`. The formula only applies `Math.min(1, _)`.
     For remainders that the modulus `π * φ` can hold (`π * 5/3 > 4`), a gap
     of 4 already makes the expression negative. -/
-def syncEfficiency (seq1 seq2 : ℝ) : ℝ :=
+def syncEfficiencyRaw (seq1 seq2 : ℝ) : ℝ :=
   if |seq1 - seq2| < (1 / 10 : ℝ) then 1
   else 1 - |seq1 - seq2| / Real.pi
 
-theorem syncEfficiency_can_be_negative : syncEfficiency 0 4 < 0 := by
+/-- `computeDualBlackHoleSync` clamps the gap term into `[0, 1]`. -/
+def syncEfficiency (seq1 seq2 : ℝ) : ℝ :=
+  max 0 (min 1 (syncEfficiencyRaw seq1 seq2))
+
+theorem syncEfficiency_bounds (seq1 seq2 : ℝ) :
+    0 ≤ syncEfficiency seq1 seq2 ∧ syncEfficiency seq1 seq2 ≤ 1 := by
   unfold syncEfficiency
+  constructor
+  · exact le_max_left _ _
+  · exact max_le (by norm_num) (min_le_left _ _)
+
+theorem syncEfficiency_raw_can_be_negative : syncEfficiencyRaw 0 4 < 0 := by
+  unfold syncEfficiencyRaw
   have habs : |(0 : ℝ) - 4| = 4 := by simp
   have hnot : ¬ |(0 : ℝ) - 4| < (1 / 10 : ℝ) := by
     rw [habs]

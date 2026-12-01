@@ -50,11 +50,10 @@ export const computeDualBlackHoleSync = (
   // Total sequence for TDF calculation — Phase 6 photon factor
   const total = (seq1 + seq2) * PHOTON_FACTOR;
   
-  // Calculate synchronization efficiency (0-1)
-  const syncEfficiency = Math.min(
-    1.0,
-    Math.abs(seq1 - seq2) < 0.1 ? 1.0 : 1.0 - Math.abs(seq1 - seq2) / Math.PI
-  );
+  // Synchronization efficiency in [0, 1]. The unclamped gap term can be negative.
+  const gap = Math.abs(seq1 - seq2)
+  const unclamped = gap < 0.1 ? 1.0 : 1.0 - gap / Math.PI
+  const syncEfficiency = Math.max(0, Math.min(1, unclamped));
   
   return { seq1, seq2, total, syncEfficiency };
 };

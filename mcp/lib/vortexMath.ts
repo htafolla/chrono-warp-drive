@@ -24,10 +24,20 @@ export function blackHoleSequence(voids: number, n: number): number {
   return ((L * voids) * Math.pow(PHI, n)) % Math.PI;
 }
 
+/** `tPTT * TAU / bhs`, or 0 when the divisor is 0 or not finite. */
+export function guardedRawTdf(tptt: number, bhs: number): number {
+  if (!Number.isFinite(bhs) || bhs === 0 || !Number.isFinite(tptt)) return 0
+  const raw = tptt * TAU * (1 / bhs)
+  return Number.isFinite(raw) ? raw : 0
+}
+
 export function computeFullTDF(params: VortexTdfParams): { tptt: number; bhs: number; tdf: number } {
   const tptt = tPTT(params.T_c, params.P_s, params.E_t, params.delta_t);
   const bhs = blackHoleSequence(params.voids, params.bhs_n);
-  const rawTdf = tptt * TAU * (1 / bhs);
+  const rawTdf = guardedRawTdf(tptt, bhs);
+  if (rawTdf === 0 && (bhs === 0 || !Number.isFinite(bhs))) {
+    return { tptt, bhs, tdf: 0 }
+  }
   // Normalize to 5.78e12 base preserving fine structure.
   // Use the fractional part of (rawTdf / 1e9) so that the fingerprint captures
   // variation regardless of TDF magnitude — works for both terrestrial-scale

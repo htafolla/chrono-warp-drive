@@ -1,5 +1,8 @@
 # Blurrn Quantum Codex v5.1 — 7D Full Box: Numerological Axis
 
+
+> **What is proved.** `L = 3` and `φ = 5/3` are exact. With those values, `DD_pp = π/10` and, when chlorophyll absorption is 1, `P_s = 50/(3π)`. Claims that set `S_L` or `C_TLM` equal to infinity, that apply `⊕` to real TDF terms (including CTI), or that quote a fit from a private proposal set are interpretations or empirical notes, not theorems. A neural embedding is a learned model, not a closed form.
+
 **Version:** v5.1  
 **Author:** @blaze0x1  
 **Status:** Production — Deployed  
@@ -134,6 +137,8 @@ All governance responses now include:
 | Temporal (Kuramoto phase + ordering) | Phase Alignment | 0.176 |
 | Neural (learned embeddings) | Neural Proximity, Neural Vortex | 0.308 |
 | Numerological (gematria encoding) | Gematria Resonance | 0.120 |
+
+When both neural inputs are absent, their combined weight `0.308` is divided across the other five weights in proportion to those weights, so the five sum to 1. Phase alignment remains the clamped Kuramoto order parameter `max(0.15, min(0.99, R))`.
 
 ---
 

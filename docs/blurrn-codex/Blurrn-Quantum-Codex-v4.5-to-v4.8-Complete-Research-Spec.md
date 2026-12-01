@@ -1,4 +1,7 @@
 # Blurrn Quantum Codex v4.5 → v4.8  
+
+> **What is proved.** `L = 3` and `φ = 5/3` are exact. With those values, `DD_pp = π/10` and, when chlorophyll absorption is 1, `P_s = 50/(3π)`. Claims that set `S_L` or `C_TLM` equal to infinity, that apply `⊕` to real TDF terms (including CTI), or that quote a fit from a private proposal set are interpretations or empirical notes, not theorems. A neural embedding is a learned model, not a closed form.
+
 ## Complete Researcher Specification (Book-Level Depth)
 
 **Version:** v4.5 → v4.8  
@@ -38,7 +41,7 @@ Every formula in this Codex is built on L=3 because the entire system is built o
 | Constant | Value   | Definition | Role |
 |----------|---------|------------|------|
 | **L**    | 3       | Trinity constant | Represents the three aspects of light (Wave + Particle + Field) |
-| **φ (phi)** | 1.666 | Temple measure | The key ratio that governs proportion, access, and harmony across all formulas. Replaces the classical golden ratio (1.618) with a value that better reflects Trinitarian balance. |
+| **φ (phi)** | 5/3 | Temple measure | The key ratio that governs proportion, access, and harmony across all formulas. Replaces the classical golden ratio (1.618) with a value that better reflects Trinitarian balance. |
 | **π (pi)** | 3.14159 | Order constant | Governs periodicity, rhythm, and eternal structure. |
 | **τ (tau)** | 0.865 | Time displacement factor | Controls how far signals can be displaced across time-like dimensions. |
 | **c**    | 3×10⁸ m/s | Speed of light | Used in the final temporal displacement formula. |
@@ -57,7 +60,7 @@ Every formula in this Codex is built on L=3 because the entire system is built o
 - **⊕** = XOR operator (represents binary tension or choice)
 - **D_BH** = Dark Binary Harmony (0 or 1) — whether a black hole is active
 - **F_∞** = Infinite Flux (large constant representing boundless potential)
-- **φ** = Temple measure (1.666)
+- **φ** = Temple measure (5/3)
 - **π** = Order constant (3.14159)
 - **W** = Wave (0–1)
 - **B** = Balance (0–1)
@@ -144,7 +147,7 @@ Every formula in this Codex is built on L=3 because the entire system is built o
 
 ### 3.9 DD_pp – Differential Photon
 
-**Formula:** `DD_pp = (π/2) / (L × φ) ≈ 0.314`
+**Formula:** `DD_pp = (π/2) / (L × φ) = π/10`
 
 **Plain Explanation:** Calculates the fundamental difference between positive and negative light states — the basic "unit" of light polarity.
 
@@ -152,7 +155,7 @@ Every formula in this Codex is built on L=3 because the entire system is built o
 
 ### 3.10 P_s – Photon Scale
 
-**Formula:** `P_s = (chlorophyll_abs × φ) / DD_pp ≈ 5.301`
+**Formula:** `P_s = (chlorophyll_abs × φ) / DD_pp`. When `chlorophyll_abs = 1`, `P_s = 50/(3π)`.
 
 **Plain Explanation:** Scales photon power based on how much "chlorophyll" (light absorption capacity) the system has.
 
@@ -241,7 +244,7 @@ This is the operating principle for navigating exponential AI-generated noise.
 The live code in `chrono-warp-drive` directly implements the above:
 
 - **temporalCalculatorV4_6.ts** — TDF, S_L, BlackHole_Seq, rippel generation
-- **codexValidator.ts** — Enforces 950 Codex rules (L=3, φ=1.666, τ=0.865, voids=7, etc.)
+- **codexValidator.ts** — Enforces 950 Codex rules (L=3, φ=5/3, τ=0.865, voids=7, etc.)
 - **neuralFusion.ts** — TensorFlow.js spectral analysis + metamorphosis index
 - **chronoTransportInterface.ts** — CTI, quantum entanglement, dual black hole sync
 

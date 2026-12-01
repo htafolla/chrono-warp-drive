@@ -113,9 +113,20 @@ theorem tmo_clamp_bounds (raw : ℚ) :
   · exact le_max_left _ _
   · exact max_le (by norm_num) (min_le_left _ _)
 
-/-- Unclamped `1 - 1.5 · concern` is negative once the concern score exceeds `2/3`.
-    The code then floors the value at `0.05`. The doc writes the unclamped expression. -/
+/-- Unclamped `1 - 1.5 · concern` is negative at concern 1. -/
 theorem harm_unclamped_can_be_negative : (1 : ℚ) - (3 / 2) * 1 < 0 := by norm_num
+
+/-- `harmPotential` in `trinitariumMoralOverlay.ts`: clamp to `[0.05, 1]`. -/
+def harmPotential (concern : ℚ) : ℚ :=
+  max (5 / 100) (min 1 (1 - (3 / 2) * concern))
+
+theorem harmPotential_nonneg (concern : ℚ) : 0 ≤ harmPotential concern := by
+  unfold harmPotential
+  exact le_trans (by norm_num : (0 : ℚ) ≤ 5 / 100) (le_max_left _ _)
+
+theorem harmPotential_le_one (concern : ℚ) : harmPotential concern ≤ 1 := by
+  unfold harmPotential
+  exact max_le (by norm_num) (min_le_left _ _)
 
 inductive Tension
   | aligned
@@ -158,16 +169,15 @@ theorem tension_critical (score : ℚ) (h : score < 25 / 100) :
   have h25 : ¬ score ≥ 25 / 100 := by linarith
   rw [if_neg h60, if_neg h40, if_neg h25]
 
-/-- Doc sampling intervals, in minutes, against the constants in `ambientField.ts`. -/
-theorem ambient_interval_doc_mismatch :
+/-- Retired ambient intervals, in minutes, are not the constants in `ambientField.ts`
+    (storm 2, active 4, moderate 6, quiet 12). -/
+theorem ambient_intervals_retired :
     ((10 : ℚ) ≠ 4) ∧ (15 ≠ 6) ∧ (5 ≠ 2) ∧ (20 ≠ 12) := by
   norm_num
 
-/-- The current-state table says `proposalHash` is keccak256. The code is SHA-256
-    of the proposal text (`hashProposalText`). Those are different functions;
-    this records that the doc's name is not the implementation's algorithm.
-    The inequality is the trivial witness that the two labels are not the same claim. -/
-theorem proposal_hash_doc_names_differ :
+/-- `hashProposalText` is SHA-256 of the proposal text. keccak256 is a different
+    algorithm; the two names are not the same claim. -/
+theorem proposal_hash_is_not_keccak :
     "keccak256" ≠ "sha256" := by
   decide
 

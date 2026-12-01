@@ -101,11 +101,10 @@ const temporalNonce = Math.floor(Date.now() / 1000) ^ Math.floor((solarData.xray
 const hashVal = fnvHash(combined + String(temporalNonce))
 ```
 
-The bytes below are the code units of `"ab" + "0"` and `"ab" + "1"`, the shape
-of `combined + String(temporalNonce)` for two nonces. They were checked against
-`Math.imul` in Node. `computeFullTDF` itself is a pure function of its
-parameters (`fingerprint_congr`); this derivation is not a pure function of
-the proposal text. -/
+`deriveProposalCodexParams` no longer appends a clock. The bytes below are
+`"ab0"` and `"ab1"`, the old shape of `combined + String(nonce)`. They show
+that FNV-1a changes `bhs_n` when a suffix changes. The live derivation hashes
+the text plus the solar x-ray micro-variation only. -/
 
 theorem nonce_changes_bhsN :
     proposalBhsN (jsAbs (fnv1a [97, 98, 48])) ≠

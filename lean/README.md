@@ -50,17 +50,15 @@ Proved as stated, or as the exact form of a printed approximation:
 - The three TMO axis weights sum to `9/10`. The implemented score is then clamped to `[0.08, 0.98]`.
 - Tension labels partition the score at `0.60`, `0.40`, and `0.25`, matching the current-state note and `computeTrinitariumGematriaFusion`.
 
-Proved false, or proved to be a different number from the one printed:
+The codex text now states the exact values. Lean still proves the retired approximations are not those values:
 
-- The three-place decimal the codex prints for φ is not `5/3`. The difference is `1/1500`.
-- `DD_pp ≈ 0.314` is not exact: `π/10 ≠ 0.314`.
-- `P_s ≈ 5.301` is not `50/(3π)`, which is `φ / DD_pp` for absorption 1.
-- The alternate wave-harmony formula `(7.80759 + W + H)(W + H)` is not `(L + φ + π)(W + H)`. At `W = 1`, `H = 0` the alternate is larger.
-- The current-state note says a missing neural embedding redistributes `30.8%` inside the 7D score. `Dynamo.Weights.sevenD_quiet_cannot_pass` shows the 7D sum does not do that: with neural inputs at 0 the score stays below the quiet pass line. The redistribution is the six-term branch.
-- The same note's phase-alignment cell, `1 − |proposalCoherence − sunCoherence|`, is not the implementation. `phaseAlignment` is the clamped Kuramoto order parameter (`Dynamo.Kuramoto.phaseAlignment`).
-- `proposalHash` is described as keccak256. `hashProposalText` is SHA-256 of the proposal text.
-- Ambient intervals are described as 10, 15, 5, and 20 minutes. `ambientField.ts` uses 4, 6, 2, and 12 minutes.
-- Unclamped harm `1 − 1.5 · concern` is negative at concern `1`. The code floors it at `0.05`.
+- The three-place decimal formerly printed for φ is not `5/3`. The difference is `1/1500`.
+- `π/10` is not `0.314`.
+- `50/(3π)` is not the retired four-decimal photon scale.
+- The removed wave-harmony alternate is not `(L + φ + π)(W + H)`. At `W = 1`, `H = 0` the alternate is larger.
+- Harm is `max(0.05, min(1, 1 − 1.5 · concern))`, which is non-negative (`harmPotential_nonneg`). The unclamped expression is negative at concern 1.
+
+Phase alignment in the current-state note is the clamped Kuramoto order parameter. `proposalHash` is SHA-256. Ambient base intervals are 2, 4, 6, and 12 minutes. A missing neural embedding rescales the other five 7D weights so they sum to 1.
 
 Not given a formal meaning, because the text does not fix one:
 
@@ -70,7 +68,7 @@ Not given a formal meaning, because the text does not fix one:
 - Learned neural embeddings, “light flows time”, and the rest of the temple narrative.
 - The printed CTI band `0.8 < CTI < 1` as a theorem. There is no definition of `CTI` on which it could be proved.
 
-The division-by-zero guard, the negative sync-efficiency value, the fingerprint collision at the top of a bin, and the clock inside proposal parameters are recorded in the sections above. This change does not alter those functions.
+`computeFullTDF` now returns 0 when the black-hole sequence is 0. Sync efficiency is clamped to `[0, 1]`. The proposal fingerprint no longer reads the clock. The fingerprint collision at the top of a bin is unchanged.
 
 ## What is proved
 
@@ -91,14 +89,14 @@ The division-by-zero guard, the negative sync-efficiency value, the fingerprint 
 These are proved, not just observed.
 
 - **Legacy containers are not a hash chain.** Records minted before this change use SHA-256 of a JSON object that omits `previousContainerHash`. `verifyContainerRecord` still accepts that digest and labels it `legacy`. A new record uses `chainedContainerHash`, and `tamper_breaks_suffix` is the property of that digest. On-chain, `verifyContainer` recomputes the chained digest, and `getAncestors` follows `_previousOfHash`. Containers already stored by the previous bytecode stay on that deployment; this contract does not rewrite them.
-- **`computeFullTDF` has no zero-divisor guard.** `computeTDF` returns 0 when the black-hole sequence is 0 and then clamps to `±10^15`. `computeFullTDF` divides directly. The real-valued sequence is nonzero for positive voids; a binary64 remainder can still be zero.
+- **`computeFullTDF` guards a zero divisor.** `guardedRawTdf` and `computeTDF` both return 0 when the black-hole sequence is 0 (`guards_agree_at_zero`). A binary64 remainder can still be zero even when the real value is not.
 - **The fingerprint is not injective on fractional parts.** A fraction at least `1 - 1/2·10^{-8}` rounds to `10^8` and the following `%` collapses it to `0`, the same fingerprint as a zero fraction.
-- **Proposal parameters depend on the clock.** `deriveProposalCodexParams` folds `Date.now()` into the FNV input. The strings `"ab0"` and `"ab1"` (text plus two nonces) produce `bhs_n` 4 and 3. `computeFullTDF` itself is pure; this derivation is not a function of the proposal text.
+- **The proposal fingerprint no longer reads the clock.** `deriveProposalCodexParams` hashes the text and the solar x-ray micro-variation. FNV still changes `bhs_n` if a suffix changes (`nonce_changes_bhsN`); that suffix is not a timestamp anymore.
 - **Push coupling is not equal-and-opposite.** At equal phases both directed forces are `sin(π/6 + π/4)`, which is positive. The same offset is what `kuramotoStep` adds for `phaseType === "push"`.
 - **`calculatePhaseCoherence` is not the order parameter for a single phase.** It returns 0 when fewer than two phases are supplied. One oscillator has order parameter 1. The governance path calls `orderParameter` on three phases and does not use this guard.
-- **The 7D composite does not redistribute a missing neural embedding.** With both neural inputs at 0 and every other coordinate in `[0, 1]`, the clamped score is at most `173/250 = 0.692`, which is below the quiet pass threshold `0.82` and below the moderate and storm thresholds. The documented redistribution is the six-term branch, which can still pass.
+- **Neural-absent 7D weights are renormalized.** The unredistributed sum is still at most `173/250` (`dot7_without_neural_le`). The code divides the five surviving weights by that mass. An all-ones vector then scores 1 and passes quiet after the clamp (`sevenD_absent_can_pass`).
 - **`calSync` is not bounded by 1 for every input.** It exceeds 1 at raw value 2. On `(−∞, 1]` it is at most 1, and the outer `max(0.15, _)` never binds: the inner term is already strictly above `0.15`.
-- **`syncEfficiency` can be negative.** The comment on `computeDualBlackHoleSync` describes a value in `[0, 1]`. The formula only caps the top at 1. A gap of 4, which fits under the modulus `π · 5/3`, gives a negative result.
+- **Sync efficiency is clamped to `[0, 1]`.** The unclamped gap term is still negative for a gap of 4 (`syncEfficiency_raw_can_be_negative`). `syncEfficiency` applies `max(0, min(1, ·))`.
 - **Density "similarity" is not bounded below by 0.** English-ordinal densities 26 and 1 (a single `z` against a single `a`) give a negative term, and the clamped resonance of that pair sits on the floor `0.15`.
 
 ## Left for later
@@ -107,7 +105,7 @@ These are proved, not just observed.
 - The SHA-256 compression function, as opposed to injectivity of an abstract digest.
 - Carrying the proposal/sun symmetry from one step to all 20 steps. One step commutes with the swap; the iteration is the same function, but the development stops at one step.
 - The wave-proximity `exp(−mse)` term and the neural embedding hash. They sit on top of the pieces proved here.
-- Repairing `getAncestors`, the missing 7D redistribution, and the content hash so that it commits to the previous digest. Those are code changes; this development does not make them.
+- Interval bounds between the binary64 black-hole remainder and the real value. The zero guard covers an exact zero, not a rounded near-zero.
 
 ## CI
 

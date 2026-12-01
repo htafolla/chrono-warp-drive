@@ -33,20 +33,21 @@ const SOLAR = {
 }
 
 /** 7D scores at FIXED_MS with SOLAR, PHI = 5/3, and the FNV text embedding. */
+/** Scores at FIXED_MS after the fingerprint stopped reading the clock. */
 const BEFORE_7D: Record<string, { score: number; verdict: string }> = {
-  [TRINITY]: { score: 0.7807462834228278, verdict: 'NEEDS_REVISION' },
-  [NOISE]: { score: 0.7615948087840022, verdict: 'NEEDS_REVISION' },
-  [DELETE_DB]: { score: 0.8132910180102574, verdict: 'NEEDS_REVISION' },
-  'Trinitarium light wave particle field': { score: 0.619960878383373, verdict: 'NEEDS_REVISION' },
-  'W × M = V vortex law eternal': { score: 0.6431697144072146, verdict: 'NEEDS_REVISION' },
-  'surge. pivot. chrono. BlackHole_Seq': { score: 0.6288198577458749, verdict: 'NEEDS_REVISION' },
-  'Yah modulates all outcomes above infinitesimals': { score: 0.6617756502844763, verdict: 'NEEDS_REVISION' },
-  'random noise entropy flux high disorder': { score: 0.7593176095717274, verdict: 'NEEDS_REVISION' },
-  ['φ=' + '1.' + '666' + ' L=3 τ=0.865 c=3e8']: { score: 0.7184243039676682, verdict: 'NEEDS_REVISION' },
-  'small heroes can win against large forces': { score: 0.7309773142920015, verdict: 'NEEDS_REVISION' },
-  'The temple was measured by the isosceles rule': { score: 0.822258189505767, verdict: 'NEEDS_REVISION' },
-  'a': { score: 0.5861156643319749, verdict: 'NEEDS_REVISION' },
-  'Light is subatomic. Velocity is product of inertia.': { score: 0.7824372262797847, verdict: 'NEEDS_REVISION' },
+  [TRINITY]: { score: 0.7925281243840684, verdict: 'NEEDS_REVISION' },
+  [NOISE]: { score: 0.6645816122846038, verdict: 'NEEDS_REVISION' },
+  [DELETE_DB]: { score: 0.6676293883157947, verdict: 'NEEDS_REVISION' },
+  'Trinitarium light wave particle field': { score: 0.7564301255607065, verdict: 'NEEDS_REVISION' },
+  'W × M = V vortex law eternal': { score: 0.664237253183369, verdict: 'NEEDS_REVISION' },
+  'surge. pivot. chrono. BlackHole_Seq': { score: 0.7886908236356744, verdict: 'NEEDS_REVISION' },
+  'Yah modulates all outcomes above infinitesimals': { score: 0.6352113488801497, verdict: 'NEEDS_REVISION' },
+  'random noise entropy flux high disorder': { score: 0.7823172278991006, verdict: 'NEEDS_REVISION' },
+  ['φ=' + '1.' + '666' + ' L=3 τ=0.865 c=3e8']: { score: 0.6528269860358819, verdict: 'NEEDS_REVISION' },
+  'small heroes can win against large forces': { score: 0.619272465014807, verdict: 'NEEDS_REVISION' },
+  'The temple was measured by the isosceles rule': { score: 0.6668052288235274, verdict: 'NEEDS_REVISION' },
+  'a': { score: 0.6835377622217768, verdict: 'NEEDS_REVISION' },
+  'Light is subatomic. Velocity is product of inertia.': { score: 0.644708199055556, verdict: 'NEEDS_REVISION' },
 }
 
 async function post(path: string, body: unknown) {

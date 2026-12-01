@@ -48,12 +48,11 @@ function deriveProposalCodexParams(words: string[], solarData: SolarData, timest
   const combined = effective.join(' ')
   const totalChars = combined.length
   const uniqueChars = new Set(combined).size
-  // Temporal nonce: the stored evaluation second XORed with solar micro-variation.
-  // The second is an explicit input (defaults to now at the call site). Passing the
-  // same timestampMs reproduces this nonce. This binding is not a Codex text→isotope
-  // formula; it is the existing clock term, now caller-supplied instead of Date.now().
-  const temporalNonce = Math.floor(timestampMs / 1000) ^ Math.floor((solarData.xray?.long ?? 0) * 1e6)
-  const hashVal = fnvHash(combined + String(temporalNonce))
+  // Solar micro-variation only. timestampMs is recorded as the evaluation
+  // time and is not mixed into the fingerprint.
+  void timestampMs
+  const solarMicro = Math.floor((solarData.xray?.long ?? 0) * 1e6)
+  const hashVal = fnvHash(combined + String(solarMicro))
 
   // T_c: Word count + character diversity. Dense text = larger time constant.
   const T_c = 0.5 + (wordCount / 50) + (uniqueChars / Math.max(totalChars, 1)) * 0.5

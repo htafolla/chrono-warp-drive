@@ -114,10 +114,10 @@ theorem dot7_bounds (x : Fin 7 → Rat)
       h ((175 / 1000) * (88 / 100)) 5 (by norm_num),
       h (12 / 100) 6 (by norm_num), dot7_weights_sum]
 
-/-- With both neural inputs at 0 and every coordinate in `[0, 1]`, the
-    unclamped 7D score is at most the non-neural mass `173/250`. -/
+/-- Before redistribution, zero neural inputs leave at most the non-neural
+    mass `173/250`. The implementation no longer uses this sum in that case. -/
 theorem dot7_without_neural_le (x : Fin 7 → Rat)
-    (h0 : ∀ i : Fin 7, 0 ≤ x i) (h1 : ∀ i : Fin 7, x i ≤ 1)
+    (_h0 : ∀ i : Fin 7, 0 ≤ x i) (h1 : ∀ i : Fin 7, x i ≤ 1)
     (h4 : x 4 = 0) (h5 : x 5 = 0) :
     dot7 x ≤ 173 / 250 := by
   unfold dot7
@@ -157,41 +157,33 @@ def verdictOf (score strong weak : Rat) : Verdict :=
   else if score ≥ weak then Verdict.needsRevision
   else Verdict.reject
 
-/-- Finding: a 7D score with zero neural inputs cannot reach a PASS threshold
-    at or above the quiet value `0.82`, because `173/250 = 0.692` is smaller.
-    Moderate (`0.85`) and storm (`0.88`) are stricter, so they fail too.
-    The redistribution described for missing neural embeddings is implemented
-    on the six-term sum, not on this seven-term sum. -/
-theorem sevenD_cannot_pass (x : Fin 7 → Rat)
-    (h0 : ∀ i : Fin 7, 0 ≤ x i) (h1 : ∀ i : Fin 7, x i ≤ 1)
-    (h4 : x 4 = 0) (h5 : x 5 = 0)
-    (strong : Rat) (hstrong : 173 / 250 < strong) (weak : Rat) :
-    verdictOf (clampScore (dot7 x)) strong weak ≠ Verdict.pass := by
-  have hle := clamp_without_neural_le x h0 h1 h4 h5
-  have hnot : ¬ clampScore (dot7 x) ≥ strong := by
-    intro h
-    exact (not_lt_of_ge h) (lt_of_le_of_lt hle hstrong)
+/-- Neural-absent 7D weights: the five surviving weights divided by their sum.
+    Mirrors the `scale = 1 / kept` branch in `computeFullBoxResonance`. -/
+def dot7Absent (x : Fin 7 → Rat) : Rat :=
+  let s : Rat := 173 / 250
+  ((15 / 100) * (88 / 100) / s) * x 0 +
+    ((20 / 100) * (88 / 100) / s) * x 1 +
+    ((15 / 100) * (88 / 100) / s) * x 2 +
+    ((15 / 100) * (88 / 100) / s) * x 3 +
+    ((12 / 100) / s) * x 6
+
+theorem dot7Absent_all_one : dot7Absent (fun _ => 1) = 1 := by
+  unfold dot7Absent
+  norm_num
+
+/-- With redistribution, an all-ones neural-absent vector passes the quiet line.
+    The old cap at `173/250` is gone. -/
+theorem sevenD_absent_can_pass :
+    verdictOf (clampScore (dot7Absent (fun _ => 1))) (82 / 100) (50 / 100) =
+      Verdict.pass := by
+  have hdot : dot7Absent (fun _ => 1) = 1 := dot7Absent_all_one
+  have hclamp : clampScore 1 = 98 / 100 := by
+    unfold clampScore
+    norm_num
   unfold verdictOf
-  rw [if_neg hnot]
-  split <;> simp [Verdict.needsRevision, Verdict.reject]
-
-theorem sevenD_quiet_cannot_pass (x : Fin 7 → Rat)
-    (h0 : ∀ i : Fin 7, 0 ≤ x i) (h1 : ∀ i : Fin 7, x i ≤ 1)
-    (h4 : x 4 = 0) (h5 : x 5 = 0) :
-    verdictOf (clampScore (dot7 x)) (82 / 100) (50 / 100) ≠ Verdict.pass :=
-  sevenD_cannot_pass x h0 h1 h4 h5 (82 / 100) (by norm_num) (50 / 100)
-
-theorem sevenD_moderate_cannot_pass (x : Fin 7 → Rat)
-    (h0 : ∀ i : Fin 7, 0 ≤ x i) (h1 : ∀ i : Fin 7, x i ≤ 1)
-    (h4 : x 4 = 0) (h5 : x 5 = 0) :
-    verdictOf (clampScore (dot7 x)) (85 / 100) (52 / 100) ≠ Verdict.pass :=
-  sevenD_cannot_pass x h0 h1 h4 h5 (85 / 100) (by norm_num) (52 / 100)
-
-theorem sevenD_storm_cannot_pass (x : Fin 7 → Rat)
-    (h0 : ∀ i : Fin 7, 0 ≤ x i) (h1 : ∀ i : Fin 7, x i ≤ 1)
-    (h4 : x 4 = 0) (h5 : x 5 = 0) :
-    verdictOf (clampScore (dot7 x)) (88 / 100) (58 / 100) ≠ Verdict.pass :=
-  sevenD_cannot_pass x h0 h1 h4 h5 (88 / 100) (by norm_num) (58 / 100)
+  rw [hdot, hclamp]
+  have : (98 / 100 : Rat) ≥ 82 / 100 := by norm_num
+  simp [this]
 
 /-- The six-term sum with neural weight redistributed can still pass quiet. -/
 theorem sixD_physical_can_pass :
@@ -214,7 +206,7 @@ def Verdict.rank : Verdict → Nat
   | Verdict.pass => 2
 
 theorem verdict_monotone (s1 s2 strong weak : Rat)
-    (hs : s1 ≤ s2) (hord : weak ≤ strong) :
+    (hs : s1 ≤ s2) (_hord : weak ≤ strong) :
     (verdictOf s1 strong weak).rank ≤ (verdictOf s2 strong weak).rank := by
   unfold verdictOf
   by_cases h2s : s2 ≥ strong

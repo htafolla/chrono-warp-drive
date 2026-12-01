@@ -138,14 +138,14 @@ describe('cross_correlate reads proposal text through the hammer path', () => {
     expect(burnBefore.recommendation).toBe('PASS')
     expect(paymentBefore.confidence).toBe(0.93)
     expect(burnBefore.confidence).toBe(0.93)
-    expect(payment.resonanceScore).toBeCloseTo(0.9206977130240839, 12)
-    expect(payment.recommendation).toBe('NEEDS_REVISION')
-    expect(payment.confidence).toBe(0.93)
-    expect(payment.solarHammerResonance).toBeCloseTo(0.9206977130240839, 12)
-    expect(burn.resonanceScore).toBeCloseTo(0.22050428019368667, 12)
+    expect(payment.resonanceScore).toBeCloseTo(0.05456562028359131, 12)
+    expect(payment.recommendation).toBe('REJECT')
+    expect(payment.confidence).toBe(0.75)
+    expect(payment.solarHammerResonance).toBeCloseTo(0.7257001312057344, 12)
+    expect(burn.resonanceScore).toBeCloseTo(0.16000345916409037, 12)
     expect(burn.recommendation).toBe('REJECT')
     expect(burn.confidence).toBe(0.75)
-    expect(burn.solarHammerResonance).toBeCloseTo(0.8588175425019748, 12)
+    expect(burn.solarHammerResonance).toBeCloseTo(0.7313474503444042, 12)
     expect(payment.resonanceScore).not.toBe(burn.resonanceScore)
   })
 
@@ -211,12 +211,12 @@ describe('cross_correlate reads proposal text through the hammer path', () => {
       before: split(before),
       after: split(after),
     }
-    expect(coherenceDowngrades).toBe(9)
+    expect(coherenceDowngrades).toBe(6)
     expect(report).toEqual({
       timestampMs: FIXED_MS,
       timestamp: FIXED_ISO,
       before: { PASS: 43, NEEDS_REVISION: 0, REJECT: 0 },
-      after: { PASS: 3, NEEDS_REVISION: 11, REJECT: 29 },
+      after: { PASS: 5, NEEDS_REVISION: 6, REJECT: 32 },
     })
   })
 })
