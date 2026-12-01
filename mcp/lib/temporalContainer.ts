@@ -78,6 +78,27 @@ const XRAY_SCALE = 1e9
 const KP_SCALE = 1e2
 const PHOTON_SCALE = 1e9
 
+/** Recompute the digest so it commits to `chainHead`, the registry's latest hash. */
+export function relinkContainerToChainHead(container: ContainerVortex, chainHead: string): ContainerVortex {
+  const head = chainHead || ZERO_CONTAINER_HASH
+  const containerHash = chainedContainerHash(commitmentFromScores({
+    proposalHash: container.proposalHash,
+    timestamp: container.timestamp,
+    resonance7D: container.resonanceProfile.fullBox7DComposite,
+    gematria: container.resonanceProfile.gematriaResonance,
+    moral: container.moralOverlay.trinitariumMoralScore,
+    fusion: container.moralOverlay.trinitariumGematriaFusion,
+    previousContainerHash: head,
+  }))
+  if (
+    container.previousContainerHash.toLowerCase() === head.toLowerCase() &&
+    container.containerHash.toLowerCase() === containerHash.toLowerCase()
+  ) {
+    return container
+  }
+  return { ...container, previousContainerHash: head, containerHash }
+}
+
 export function commitmentFromContainer(container: ContainerVortex): ContainerCommitment {
   return commitmentFromScores({
     proposalHash: container.proposalHash,

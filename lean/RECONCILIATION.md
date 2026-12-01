@@ -222,7 +222,7 @@ Source: `documentation/docs/formal-proofs.md`. Theorems 1 through 16 are the "16
 
 **Lean:** `Dynamo.Weights.dot6Physical_weights_sum`, `Dynamo.Weights.dot6Physical_all_one`.
 
-**Why:** This is the six-term branch. Each of the four physical weights gains `0.0875`, and those four then sum to 1. The seven-term branch is a separate formula; when both neural inputs are absent it rescales its five surviving weights (`Dynamo.Weights.sevenD_absent_can_pass`). Theorem 3 does not claim that seven-term fact.
+**Why:** This is the six-term branch. Each of the four physical weights gains `0.0875`, and those four then sum to 1. The seven-term branch is a separate formula. It rescales its five surviving weights when either neural input is ≤ 0, which includes both being absent (`Dynamo.Weights.sevenD_absent_can_pass` is the all-zero case). Theorem 3 does not claim that seven-term fact.
 
 ### Theorem 4a
 

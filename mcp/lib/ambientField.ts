@@ -4,7 +4,7 @@ import { dynamoSolarGovernance, getPublicFeed } from './dynamoSolarGovernance.js
 import { isStructuredProposal, type StructuredDerivativeProposal } from './structuredProposal.js'
 import { governanceToContainer, type ContainerVortex } from './temporalContainer.js'
 import { readVortexSigningKey } from './writeGate.js'
-import { persistContainerToChain } from './contractClient.js'
+import { chainPreviousForNewContainer, persistContainerToChain } from './contractClient.js'
 import { getRedisClient } from '../pubsub.js'
 import { containerOriginHashField } from './containerOrigin.js'
 import { temporalManifold } from './temporalManifold.js'
@@ -335,21 +335,22 @@ export class AmbientField {
       if (shouldPersist && verdict !== 'REJECT') {
         try {
           const source = 'ambient' as const
-          const container = governanceToContainer(result, summary, source, this.latestContainerHash)
+          const chainPrevious = await chainPreviousForNewContainer(this.latestContainerHash)
+          const container = governanceToContainer(result, summary, source, chainPrevious)
           const signingKey = readVortexSigningKey()
           if (!signingKey) {
             // Fail closed: no chain write and no Redis save when this process cannot sign.
           } else {
-            await persistContainerToChain(container)
-            this.latestContainerHash = container.containerHash
+            const stored = await persistContainerToChain(container)
+            this.latestContainerHash = stored.container.containerHash
             this.persistenceCount++
 
             try {
               const client = await getRedisClient()
               if (client) {
-                const origin = containerOriginHashField(container.containerId, 'real')
+                const origin = containerOriginHashField(stored.container.containerId, 'real')
                 await client.multi()
-                  .lpush(REDIS_CONTAINER_KEY, JSON.stringify(container))
+                  .lpush(REDIS_CONTAINER_KEY, JSON.stringify(stored.container))
                   .ltrim(REDIS_CONTAINER_KEY, 0, MAX_REDIS_CONTAINERS - 1)
                   .hset(origin.key, origin.field, origin.value)
                   .exec()

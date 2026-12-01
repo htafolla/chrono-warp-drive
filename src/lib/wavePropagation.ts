@@ -172,8 +172,9 @@ export function computeFullBoxResonance(
     neuralVortex * neuralWeight
   ))
 
-  // Same 7D weights as mcp/lib/wavePropagation.ts. Absent neural inputs
-  // (both ≤ 0) spread their 0.308 mass across the other five weights.
+  // Same 7D weights as mcp/lib/wavePropagation.ts. Neural counts only when
+  // both inputs are strictly positive. If either is ≤ 0, the 0.308 mass
+  // spreads across the other five weights.
   const gematriaWeight = 0.12
   const reduce6D = 1 - gematriaWeight
   let wProx = 0.15 * reduce6D

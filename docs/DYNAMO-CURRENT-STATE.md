@@ -43,7 +43,7 @@ Four orthogonal resonance axes:
 
 The Spread column, the claim that gematria is 99% orthogonal to the 6D composite (r = 0.080 on an 83-proposal set), and the “11–12% effective new discrimination” figure are measurements on a private proposal set. They are empirical notes, not theorems.
 
-When neural embeddings are unavailable, the 30.8% neural weight redistributes across the other five weights in proportion to those weights, so the five sum to 1. An all-ones vector then clamps to 0.98 and can pass.
+Neural inputs count only when both are strictly positive. If either is ≤ 0, the 30.8% neural weight redistributes across the other five weights in proportion to those weights, so the five sum to 1. An all-ones vector then clamps to 0.98 and can pass.
 
 ### Adaptive Thresholds (7D Full Box)
 
@@ -96,7 +96,7 @@ Thresholds were lowered from the 4D model (moderate was 0.88) because the 6D/7D 
 ## Key Design Decisions
 
 - **NeuralFusion directly influences governance** — `spectralQuality` feeds into 5D hammer mode with 10% weight. The `neuralContextUsed` flag tracks whether 5D mode is active.
-- **Full Box 7D model** — the primary composite includes 4 physical dimensions + 2 neural dimensions + 1 numerological (gematria) dimension. The 0.31 and 0.25 neural spreads, and the claim that gematria is 99% orthogonal to 6D (r=0.080), are empirical notes from a private proposal set, not theorems. Graceful degradation: when neural unavailable, 30.8% redistributes to remaining five dimensions proportionally.
+- **Full Box 7D model** — the primary composite includes 4 physical dimensions + 2 neural dimensions + 1 numerological (gematria) dimension. The 0.31 and 0.25 neural spreads, and the claim that gematria is 99% orthogonal to 6D (r=0.080), are empirical notes from a private proposal set, not theorems. Graceful degradation: if either neural input is ≤ 0, 30.8% redistributes to the remaining five dimensions proportionally.
 - **Sync uses deltaDiff linear decay**, not cascade-index-based lag (fixed a critical bug where cascade indices produced ~13% noise floor instead of real temporal alignment)
 - **Redis-backed history** stores all governance calls (capped at 10k), with graceful fallback to in-memory
 - **Three sync'd entry points**: MCP tool handler, POST /govern_with_solar, mcp/backend-server.ts Express route
@@ -125,7 +125,7 @@ The wave propagation layer ports the `wave()` function from `src/lib/temporalCal
 
 The three compressed physical dimensions (proximity, vortex, sync) contribute ~0.40 of floor regardless of proposal. The discrimination figures in this table, including “99% orthogonal” and “11–12% effective new discrimination,” are empirical notes from a private proposal set, not theorems.
 
-**Graceful degradation:** When neural embeddings unavailable (both = 0), the 30.8% neural weight redistributes to remaining five dimensions proportionally.
+**Graceful degradation:** If either neural input is ≤ 0 (the pair is not both strictly positive), the 30.8% neural weight redistributes to the remaining five dimensions proportionally.
 
 ### Spectrum Bands
 
@@ -222,7 +222,9 @@ Audit trail: `GovernanceResult.moralOverride` = `'rejected_critical'` | `'downgr
 
 ### TypeScript Mirror
 
-`mcp/lib/containerDigest.ts` is the one digest implementation. `mcp/lib/temporalContainer.ts` and `src/lib/temporalContainer.ts` both call it, and the bytes match `TemporalContainerRegistry.computeContainerHash`. A record minted before the link was committed is still SHA-256 of the old JSON object, and `verifyContainerRecord` accepts that digest as scheme `legacy`.
+`mcp/lib/containerDigest.ts` is the one digest implementation. `mcp/lib/temporalContainer.ts` and `src/lib/temporalContainer.ts` both call it, and the bytes match `TemporalContainerRegistry.computeContainerHash` on a registry that recomputes the digest. A record minted before the link was committed is still SHA-256 of the old JSON object, and `verifyContainerRecord` accepts that digest as scheme `legacy`.
+
+On-chain persist reads `latestContainerHash` from the registry and commits the new digest to that head. A container that was saved only in Redis does not move the on-chain head. The registry at `0xCB418F081D4fDAD6B2b17027294865B26cb26855` was deployed without `_photonOverlay` on `storeContainer` and without `PHOTON_FACTOR_SCALED`. Sending the newer calldata uses a different function selector, the call reverts, and storage stays as it was. Until that registry is redeployed, the client looks for `PHOTON_FACTOR_SCALED`. When the getter is missing it encodes the deployed signature and does not recompute the link.
 
 - `governanceToContainer()` — converts `EnhancedGovernanceDecision` into `ContainerVortex`
 - `containerToContractParams()` — formats container for on-chain submission

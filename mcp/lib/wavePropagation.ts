@@ -282,7 +282,8 @@ export function computeFullBoxResonance(
 
   // 7D model: 4 physical + 2 neural + 1 numerological dimension.
   // Gematria weight is 0.12; the six other weights are the 6D weights times 0.88.
-  // When both neural inputs are absent, their 0.308 mass is spread across the
+  // Neural counts only when both inputs are strictly positive. If either is
+  // ≤ 0, including when both are absent, the 0.308 mass is spread across the
   // other five weights in proportion, so those five sum to 1.
   const gematriaWeight = 0.12
   const reduce6D = 1 - gematriaWeight

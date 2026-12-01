@@ -22,7 +22,7 @@ Two idealizations are used, and they are not hidden inside the proofs.
 
 **Reals and rationals, not IEEE-754.** JavaScript `number` is binary64. The Lean development uses `Rat` for the decimal literals in the source (`5/3`, `0.865`, `0.15`, `0.175`, …) and `Real` for `π`, `sin`, `cos`, and real powers. Those decimals are not all dyadic, so the binary64 value is the nearest float, not the rational. `Math.sin`, `Math.cos`, `Math.pow`, and `Math.PI` are likewise approximations of the real functions. Integer steps that stay inside the safe range (FNV-1a via `Math.imul`, gematria letter sums, the fingerprint remainder, `5.781e12 + fingerprint`) match the model exactly: every integer below `2^53` is a binary64 value, and `fullTdf_lt_two_pow_53` puts the fingerprint TDF strictly below that line.
 
-**SHA-256 is a perfect hash.** `Digest` is an inductive type. `implHash` and `specHash` are injective because different payloads are different constructors. The proofs use injectivity and nothing else about SHA-256. A collision on the ABI preimage, or on the legacy JSON preimage, would be an assumption failure of this model, not a theorem.
+**Assumption (A): distinct preimages have distinct digests.** `Digest` is an inductive type. `implHash_injective` is the `Digest.linked` constructor, so it is injective by construction. The payload includes `photonFactorScaled`. This is not a proof that the SHA-256 compression function is injective. A collision on the ABI preimage would be an assumption failure of this model, not a theorem. `legacyHash` drops a per-record `photonFactorScaled` and writes the constant the historical JSON uses.
 
 `mod2pi` is the mathematical remainder in `[0, 2π)`, which is what `p % (2π)` followed by a correction when the remainder is negative computes, again ignoring float rounding.
 
@@ -60,7 +60,7 @@ The Codex still prints its own approximations. Lean proves those approximations 
 - The alternate wave-harmony formula in the Codex is not `(L + φ + π)(W + H)`. At `W = 1`, `H = 0` the alternate is larger.
 - Harm is `max(0.05, min(1, 1 − 1.5 · concern))`, which is non-negative (`harmPotential_nonneg`). The unclamped expression is negative at concern 1.
 
-Phase alignment in the current-state note is the clamped Kuramoto order parameter. `proposalHash` is SHA-256. Ambient base intervals are 2, 4, 6, and 12 minutes. A missing neural embedding rescales the other five 7D weights so they sum to 1.
+Phase alignment in the current-state note is the clamped Kuramoto order parameter. `proposalHash` is SHA-256. Ambient base intervals are 2, 4, 6, and 12 minutes. If either 7D neural input is ≤ 0, the other five weights are rescaled so they sum to 1.
 
 Not given a formal meaning, because the text does not fix one:
 

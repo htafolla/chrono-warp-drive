@@ -29,6 +29,12 @@ describe('7D neural redistribution', () => {
     expect(scored.fullBox7DVerdict).toBe('PASS')
     expect(scored.fullBox7DComposite).toBeCloseTo(0.98, 10)
   })
+
+  it('redistributes when only one neural input is positive', () => {
+    const one = computeFullBoxResonance(0, 0, 0, 0, 'quiet', 1, 0, 0)
+    const none = computeFullBoxResonance(0, 0, 0, 0, 'quiet', 0, 0, 0)
+    expect(one.fullBox7DComposite).toBe(none.fullBox7DComposite)
+  })
 })
 
 describe('unguarded TDF division', () => {

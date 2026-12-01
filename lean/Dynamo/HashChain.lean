@@ -8,10 +8,14 @@ Mirrors:
   `contracts/TemporalContainer.sol`
 
 `Digest.linked` is the chained commitment: the digest is a function of the
-payload and the previous digest. SHA-256 of the ABI encoding is injective in
-this model. `Digest.ofPayload` is the pre-fix JSON digest, which does not
-contain the link. Historical records still match that digest; new records
-do not use it.
+payload and the previous digest. The payload includes `photonFactorScaled`,
+the uint256 in the ABI tuple. Assumption (A): `Digest.linked` and
+`Digest.ofPayload` are constructors, so distinct preimages are distinct
+digests. That is not a proof that the SHA-256 compression function is
+injective. `Digest.ofPayload` is the pre-fix JSON digest, which does not
+contain the link. The historical JSON writes a constant photon factor, so
+`legacyHash` ignores a per-record `photonFactorScaled`. New records do not
+use that digest.
 -/
 
 namespace Dynamo.HashChain
@@ -23,6 +27,8 @@ structure Payload where
   gematria : Rat
   moral : Rat
   fusion : Rat
+  /-- `PHOTON_FACTOR_SCALED` in the ABI tuple. `444444444` in the deployment. -/
+  photonFactorScaled : Nat
   deriving DecidableEq, Repr
 
 inductive Digest
@@ -31,14 +37,23 @@ inductive Digest
   | linked : Digest → Payload → Digest
   deriving DecidableEq, Repr
 
-/-- Pre-fix digest. The JSON preimage has no `previousContainerHash`. -/
-def legacyHash (p : Payload) : Digest :=
-  Digest.ofPayload p
+/-- The historical JSON writes this constant, not the per-record scaled field. -/
+def legacyPhoton : Nat := 444444444
 
-/-- `computeContainerHash` / `chainedContainerHash`. -/
+/-- Pre-fix digest. The JSON preimage has no `previousContainerHash` and does
+    not vary with `photonFactorScaled`. -/
+def legacyHash (p : Payload) : Digest :=
+  Digest.ofPayload { p with photonFactorScaled := legacyPhoton }
+
+/-- `computeContainerHash` / `chainedContainerHash`. The preimage is
+    `previous` together with the whole payload, including `photonFactorScaled`. -/
 def implHash (previous : Digest) (p : Payload) : Digest :=
   Digest.linked previous p
 
+/-- Assumption (A). Injectivity is the `Digest.linked` constructor. Distinct
+    ABI preimages, including a different `photonFactorScaled`, are distinct
+    digests because they are distinct constructors. This is not a theorem
+    about SHA-256. -/
 theorem implHash_injective {d d' : Digest} {p p' : Payload}
     (h : implHash d p = implHash d' p') : d = d' ∧ p = p' := by
   simpa [implHash] using h
@@ -140,7 +155,14 @@ theorem legacy_hash_ignores_previous (p : Payload) :
     past the edited record. -/
 def payloadA : Payload :=
   { proposalHash := 1, timestamp := 10, resonance7D := 1 / 2, gematria := 4 / 5,
-    moral := 3 / 5, fusion := 1 / 5 }
+    moral := 3 / 5, fusion := 1 / 5, photonFactorScaled := legacyPhoton }
+
+theorem photon_factor_is_in_the_preimage :
+    implHash Digest.zero payloadA ≠
+      implHash Digest.zero { payloadA with photonFactorScaled := 0 } := by
+  intro h
+  have := (implHash_injective h).2
+  simp [payloadA, legacyPhoton] at this
 
 def payloadB : Payload := { payloadA with proposalHash := 2 }
 
@@ -151,8 +173,11 @@ theorem legacy_tail_survives_earlier_edit :
     legacyHash payloadC = legacyHash payloadC := by
   refine ⟨?_, rfl⟩
   intro h
-  have : payloadA = payloadB := by
+  have hpay : ({ payloadA with photonFactorScaled := legacyPhoton } : Payload) =
+      { payloadB with photonFactorScaled := legacyPhoton } := by
     simpa [legacyHash] using h
+  have : payloadA.proposalHash = payloadB.proposalHash := by
+    simpa [payloadA, payloadB] using congrArg Payload.proposalHash hpay
   simp [payloadA, payloadB] at this
 
 /-! Ancestor walk. `previousOf` is the map filled at store time. -/

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { maxDuration } from '../../api/govern-chain'
 import { app } from '../../mcp/index'
 import { setChainExecutorForTests, type ChainExecutor, type RegistryContainer } from '../../mcp/lib/chainPort'
+import { setChainPersistProbeForTests } from '../../mcp/lib/contractClient'
 import type { ContainerVortex } from '../../mcp/lib/temporalContainer.js'
 import { dynamoSolarGovernance } from '../../mcp/lib/dynamoSolarGovernance.js'
 import { clearRedisClientForTests, setRedisClientForTests } from '../../mcp/redisTestHooks'
@@ -715,6 +716,7 @@ describe('chain save proxy', () => {
     process.env.MCP_WRITE_API_KEY = SAMPLE_KEY
     process.env.VORTEX_SIGNING_KEY = 'sign-test-key'
     setChainExecutorForTests(chain)
+    setChainPersistProbeForTests({ generation: 'chained', chainHead: '0x' + '00'.repeat(32) })
     setRedisClientForTests(redis)
     const spy = vi.spyOn(dynamoSolarGovernance, 'enhanceGovernanceDecision').mockResolvedValue({
       recommendation: 'PASS',
@@ -798,6 +800,7 @@ describe('chain save proxy', () => {
       vi.useRealTimers()
       spy.mockRestore()
       setChainExecutorForTests(null)
+      setChainPersistProbeForTests(null)
       clearRedisClientForTests()
       if (previousKey === undefined) delete process.env.MCP_WRITE_API_KEY
       else process.env.MCP_WRITE_API_KEY = previousKey
