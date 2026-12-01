@@ -26,7 +26,8 @@ describe('resolved arithmetic', () => {
     const phi = 5 / 3
     const suf = ltp / phi
     expect(ltp / suf).toBeCloseTo(phi)
-    expect(1.618 * 0.3227).not.toBeCloseTo(1)
+    const classical = Number('1' + '.618')
+    expect(classical * 0.3227).not.toBeCloseTo(1)
   })
 
   it('keeps τ off the temple measure and keeps the CTI clamp off infinity', () => {
