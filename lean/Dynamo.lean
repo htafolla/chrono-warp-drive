@@ -7,4 +7,5 @@ import Dynamo.BlackHole
 import Dynamo.Kuramoto
 import Dynamo.Calibration
 import Dynamo.CodexClaims
+import Dynamo.ExpertProposals
 import Dynamo.AxiomAudit

@@ -7,6 +7,7 @@ import Dynamo.BlackHole
 import Dynamo.Kuramoto
 import Dynamo.Calibration
 import Dynamo.CodexClaims
+import Dynamo.ExpertProposals
 import Lean
 
 open Lean Elab Command

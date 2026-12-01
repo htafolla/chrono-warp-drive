@@ -679,8 +679,8 @@ const GLOSSARY: Record<string, { term: string; short: string; long: string; form
   'TDF': {
     term: 'Temporal Displacement Factor (TDF)',
     short: 'Composite measure of signal displacement through time',
-    long: 'TDF is the core output of the v4.8 formula chain. It combines tPTT (energy-time product), TAU (damping), and BlackHole_Seq (void resonance) into a single scalar. Higher TDF values indicate greater temporal displacement or "warp." The S_L variant scales TDF by PHI.',
-    formula: 'TDF = tPTT × TAU × (1 / BlackHole_Seq)\nS_L = TDF × PHI',
+    long: 'TDF is the core output of the v4.8 formula chain. It combines tPTT (energy-time product), TAU (damping), and BlackHole_Seq (void resonance) into a single scalar. Higher TDF values indicate greater temporal displacement or "warp." The field returned as S_L is TDF × φ, a finite product. Codex S_L is +∞.',
+    formula: 'TDF = tPTT × TAU × (1 / BlackHole_Seq)\nreturned S_L = TDF × PHI; Codex S_L = ∞',
   },
   'tPTT': {
     term: 'Temporal Photonic Transpondent Transporter (tPTT)',
@@ -757,10 +757,10 @@ const GLOSSARY: Record<string, { term: string; short: string; long: string; form
     long: 'Isotopes provide configurable modulation factors across the v4.8 engine. Standard isotopes: C-12 (1.0), C-14 (0.8). Blurrn isotopes: Trinitarium-166 (5/3 = PHI), Chronovium-865 (0.865 = TAU), Vortexite-528 (0.528). Isotope selection affects wave amplitude, Kuramoto sync (fractal toggle), and isotopic fingerprinting.',
   },
   'S_L': {
-    term: 'Spectral Luminance (S_L)',
-    short: 'TDF scaled by PHI — higher-order displacement measure',
-    long: 'S_L (Spectral Luminance) is computed as TDF × PHI. It represents a higher-order temporal displacement measure, factoring in the Trinitarium ratio for additional amplification. Returned alongside TDF in compute_tdf output.',
-    formula: 'S_L = TDF × PHI',
+    term: 'compute_tdf field S_L (not Codex S_L)',
+    short: 'The tool still returns TDF × φ under this key',
+    long: 'Codex S_L is +∞ on the divine frame (ENNReal). The number this tool returns as S_L is the finite product TDF × φ. It is a human-frame spectral product, not the Codex sum and not the 10^6 display cap. The governance verdict does not read it.',
+    formula: 'returned S_L = TDF × PHI; Codex S_L = ∞',
   },
   'voids': {
     term: 'Voids',

@@ -6,6 +6,8 @@ describe('tlm symbols', () => {
   it('exports the codexData pair and an infinite context', () => {
     expect(F_h).toEqual([5, 3])
     expect(mcpFrequency).toEqual([5, 3])
+    expect(F_h).not.toEqual([5])
+    expect(F_h).not.toBe(5)
     expect(C_TLM).toBe(Number.POSITIVE_INFINITY)
     expect(mcpContext).toBe(Number.POSITIVE_INFINITY)
   })

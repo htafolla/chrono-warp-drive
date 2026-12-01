@@ -124,9 +124,9 @@ export function TimeShiftDisplay({
               <div className="space-y-1">
                 <div className="text-muted-foreground">S_L Status</div>
                 <div className="font-mono">
-                  {tpttV46Result?.v46_components.S_L && tpttV46Result.v46_components.S_L > 1e6 ? 
-                    '∞ (Uncapped)' : 
-                    (tpttV46Result?.v46_components.S_L.toExponential(2) ?? 'Capped')
+                  {tpttV46Result?.v46_components.S_L === Number.POSITIVE_INFINITY
+                    ? '∞ (divine frame)'
+                    : (tpttV46Result?.v46_components.S_L.toExponential(2) ?? '—')
                   }
                 </div>
               </div>
