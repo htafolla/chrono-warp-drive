@@ -11,6 +11,14 @@ import {
   verifyContainerRecord,
   type ContainerVortex,
 } from '../../mcp/lib/temporalContainer'
+import {
+  PHOTON_FACTOR_SCALED as frontendPhoton,
+  ZERO_CONTAINER_HASH as frontendZero,
+  chainedContainerHash as frontendChainedHash,
+  commitmentFromScores as frontendCommitment,
+  governanceToContainer as frontendGovernanceToContainer,
+  legacyContainerHash as frontendLegacyHash,
+} from '../../src/lib/temporalContainer'
 
 function decision(): EnhancedGovernanceDecision {
   return {
@@ -120,5 +128,51 @@ describe('container hash chain', () => {
     const repairedTip = withFixedTime(tip, tip.timestamp)
     expect(verifyContainerRecord(repairedTip).valid).toBe(true)
     expect(repairedTip.containerHash).not.toBe(c.containerHash)
+  })
+})
+
+describe('frontend container digest', () => {
+  it('uses the shared ABI vector that computeContainerHash pins', () => {
+    const digest = frontendChainedHash({
+      proposalHash: ('0x' + '11'.repeat(32)) as `0x${string}`,
+      timestamp: 1717200000n,
+      resonance7D: 820000000000000000n,
+      gematria: 790000000000000000n,
+      moral: 680000000000000000n,
+      fusion: 540000000000000000n,
+      photonFactorScaled: frontendPhoton,
+      previousContainerHash: frontendZero as `0x${string}`,
+    })
+    expect(frontendPhoton).toBe(444444444n)
+    expect(frontendChainedHash).toBe(chainedContainerHash)
+    expect(digest).toBe('0x2c71309fa883d0992b5109be851469da5c340a2535187d099c82d37f671ee0dc')
+  })
+
+  it('hashes a new container with that digest, and a JSON record still verifies as legacy', () => {
+    const container = frontendGovernanceToContainer(decision(), 'frontend proposal', 'human', ZERO_CONTAINER_HASH)
+    const commitment = frontendCommitment({
+      proposalHash: container.proposalHash,
+      timestamp: container.timestamp,
+      resonance7D: container.resonanceProfile.fullBox7DComposite,
+      gematria: container.resonanceProfile.gematriaResonance,
+      moral: container.moralOverlay.trinitariumMoralScore,
+      fusion: container.moralOverlay.trinitariumGematriaFusion,
+      previousContainerHash: container.previousContainerHash,
+    })
+    expect(container.containerHash).toBe(frontendChainedHash(commitment))
+    expect(verifyContainerRecord(container)).toEqual({ valid: true, scheme: 'chained' })
+
+    const historical = {
+      ...container,
+      containerHash: frontendLegacyHash({
+        proposalHash: container.proposalHash,
+        timestamp: container.timestamp,
+        resonance7D: container.resonanceProfile.fullBox7DComposite,
+        gematria: container.resonanceProfile.gematriaResonance,
+        moral: container.moralOverlay.trinitariumMoralScore,
+        fusion: container.moralOverlay.trinitariumGematriaFusion,
+      }),
+    }
+    expect(verifyContainerRecord(historical)).toEqual({ valid: true, scheme: 'legacy' })
   })
 })

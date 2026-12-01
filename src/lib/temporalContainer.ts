@@ -1,6 +1,15 @@
 import { createHash } from 'crypto'
 import type { EnhancedGovernanceDecision } from './dynamoSolarGovernance.js'
 import type { StructuredDerivativeProposal } from './structuredProposal.js'
+import { ZERO_CONTAINER_HASH, chainedContainerHash, commitmentFromScores } from '../../mcp/lib/containerDigest.js'
+
+export {
+  PHOTON_FACTOR_SCALED,
+  ZERO_CONTAINER_HASH,
+  chainedContainerHash,
+  commitmentFromScores,
+  legacyContainerHash,
+} from '../../mcp/lib/containerDigest.js'
 
 export interface ContainerSolarSnapshot {
   timestamp: number
@@ -114,22 +123,18 @@ export function governanceToContainer(
     .update(proposalHash + timestamp.toString())
     .digest('hex')
 
-  // Canonical chained digest (sha256 of the ABI payload, including
-  // previousContainerHash) lives in mcp/lib/temporalContainer.ts and
-  // contracts/TemporalContainer.sol. This frontend mirror commits to the
-  // same link so a copied record cannot drop its predecessor.
-  const previousContainerHash = previousHash ?? '0x' + '0'.repeat(64)
-  const containerHash = '0x' + createHash('sha256')
-    .update(JSON.stringify({
-      proposalHash,
-      timestamp,
-      resonance7D: resonanceProfile.fullBox7DComposite,
-      gematria: resonanceProfile.gematriaResonance,
-      moral: moralOverlay.trinitariumMoralScore,
-      fusion: moralOverlay.trinitariumGematriaFusion,
-      previousContainerHash,
-    }))
-    .digest('hex')
+  // Same preimage as TemporalContainerRegistry.computeContainerHash and
+  // mcp/lib/containerDigest.ts: sha256(abi.encode(... previousContainerHash)).
+  const previousContainerHash = previousHash ?? ZERO_CONTAINER_HASH
+  const containerHash = chainedContainerHash(commitmentFromScores({
+    proposalHash,
+    timestamp,
+    resonance7D: resonanceProfile.fullBox7DComposite,
+    gematria: resonanceProfile.gematriaResonance,
+    moral: moralOverlay.trinitariumMoralScore,
+    fusion: moralOverlay.trinitariumGematriaFusion,
+    previousContainerHash,
+  }))
 
   return {
     containerId,

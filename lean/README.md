@@ -20,7 +20,7 @@ Two idealizations are used, and they are not hidden inside the proofs.
 
 **Reals and rationals, not IEEE-754.** JavaScript `number` is binary64. The Lean development uses `Rat` for the decimal literals in the source (`5/3`, `0.865`, `0.15`, `0.175`, …) and `Real` for `π`, `sin`, `cos`, and real powers. Those decimals are not all dyadic, so the binary64 value is the nearest float, not the rational. `Math.sin`, `Math.cos`, `Math.pow`, and `Math.PI` are likewise approximations of the real functions. Integer steps that stay inside the safe range (FNV-1a via `Math.imul`, gematria letter sums, the fingerprint remainder, `5.781e12 + fingerprint`) match the model exactly: every integer below `2^53` is a binary64 value, and `fullTdf_lt_two_pow_53` puts the fingerprint TDF strictly below that line.
 
-**SHA-256 is a perfect hash.** `Digest` is an inductive type. `implHash` and `specHash` are injective because different payloads are different constructors. The proofs use injectivity and nothing else about SHA-256. A collision on the JSON encoding of a payload would be an assumption failure of this model, not a theorem.
+**SHA-256 is a perfect hash.** `Digest` is an inductive type. `implHash` and `specHash` are injective because different payloads are different constructors. The proofs use injectivity and nothing else about SHA-256. A collision on the ABI preimage, or on the legacy JSON preimage, would be an assumption failure of this model, not a theorem.
 
 `mod2pi` is the mathematical remainder in `[0, 2π)`, which is what `p % (2π)` followed by a correction when the remainder is negative computes, again ignoring float rounding.
 
@@ -37,7 +37,7 @@ Two idealizations are used, and they are not hidden inside the proofs.
 | `Dynamo.Calibration.calSync`, `calVortex`, `waveValue` | `computeCalibratedWaveSync`, `computeCalibratedWaveVortex` in `src/lib/wavePropagation.ts`; `wave` in `src/lib/temporalCalculator.ts` |
 | `Dynamo.Weights.dot6`, `dot6Physical`, `dot7`, `verdictOf` | `computeFullBoxResonance` in `src/lib/wavePropagation.ts` |
 | `Dynamo.Gematria.digitalRoot`, `eoSum`, `densitySim`, `clampResonance` | `digitalRoot`, `computeGematria`, `computeGematriaResonance` in `src/lib/gematriaEngine.ts` |
-| `Dynamo.HashChain.implHash`, `verifyContainer`, `storeContainer`, `getAncestors` | `governanceToContainer` in `src/lib/temporalContainer.ts`; `storeContainer`, `verifyContainer`, `getAncestors` in `contracts/TemporalContainer.sol` |
+| `Dynamo.HashChain.implHash`, `verifyContainer`, `storeContainer`, `getAncestors` | `chainedContainerHash` in `mcp/lib/containerDigest.ts`, called by `governanceToContainer` in both `src/lib/temporalContainer.ts` and `mcp/lib/temporalContainer.ts`; `computeContainerHash`, `storeContainer`, `verifyContainer`, `getAncestors` in `contracts/TemporalContainer.sol` |
 
 ## Doc claims
 
@@ -82,13 +82,13 @@ Not given a formal meaning, because the text does not fix one:
 
 **Gematria.** The digital root is `1 + (n - 1) mod 9` for `n > 0`, so it lies in `1..9` and is congruent to `n` modulo 9. Non-letters do not contribute to the English-ordinal sum. `'A'` and `'a'` contribute the same ordinal. The resonance clamp lands in `[0.15, 0.98]`.
 
-**Hash link.** `implHash` is the chained digest: payload and previous digest. Changing the head payload makes every recomputed digest from that record through the tip differ (`tamper_breaks_suffix`). `verifyContainer` compares the expected digest with that recomputation. The legacy JSON digest still ignores the link, and a later legacy digest can stay valid after an earlier payload edit. The ancestor walk follows `Digest.linked`; the old loop that repeated one hash does not.
+**Hash link.** `implHash` is the chained digest: payload and previous digest. The TypeScript and the contract both compute it as `sha256` of the ABI encoding of proposal hash, timestamp, resonance, gematria, moral score, fusion, the scaled photon factor, and the previous digest. Changing the head payload makes every recomputed digest from that record through the tip differ (`tamper_breaks_suffix`). `verifyContainer` compares the expected digest with that recomputation. The legacy JSON digest still ignores the link, and a later legacy digest can stay valid after an earlier payload edit. The ancestor walk follows `Digest.linked`; the old loop that repeated one hash does not.
 
 ## Findings
 
 These are proved, not just observed.
 
-- **Legacy containers are not a hash chain.** Records minted before this change use SHA-256 of a JSON object that omits `previousContainerHash`. `verifyContainerRecord` still accepts that digest and labels it `legacy`. A new record uses `chainedContainerHash`, and `tamper_breaks_suffix` is the property of that digest. On-chain, `verifyContainer` recomputes the chained digest, and `getAncestors` follows `_previousOfHash`. Containers already stored by the previous bytecode stay on that deployment; this contract does not rewrite them.
+- **Legacy containers are not a hash chain.** Records minted before the link was committed use SHA-256 of a JSON object that omits `previousContainerHash`. `verifyContainerRecord` still accepts that digest and labels it `legacy`. A new record, including one built by `src/lib/temporalContainer.ts`, uses `chainedContainerHash` from `mcp/lib/containerDigest.ts`. `tamper_breaks_suffix` is the property of that digest. On-chain, `verifyContainer` recomputes it, and `getAncestors` follows `_previousOfHash`. Containers already stored by the previous bytecode stay on that deployment; this contract does not rewrite them.
 - **`computeFullTDF` guards a zero divisor.** `guardedRawTdf` and `computeTDF` both return 0 when the black-hole sequence is 0 (`guards_agree_at_zero`). A binary64 remainder can still be zero even when the real value is not.
 - **The fingerprint is not injective on fractional parts.** A fraction at least `1 - 1/2·10^{-8}` rounds to `10^8` and the following `%` collapses it to `0`, the same fingerprint as a zero fraction.
 - **The proposal fingerprint no longer reads the clock.** `deriveProposalCodexParams` hashes the text and the solar x-ray micro-variation. FNV still changes `bhs_n` if a suffix changes (`nonce_changes_bhsN`); that suffix is not a timestamp anymore.

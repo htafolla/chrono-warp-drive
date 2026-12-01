@@ -211,7 +211,7 @@ Audit trail: `GovernanceResult.moralOverride` = `'rejected_critical'` | `'downgr
 | `ResonanceProfile` | 7D composite + verdict (all 7 dimensions) |
 | `MoralOverlay` | TMO score, virtue alignment, moral safety, fusion, tension |
 | `previousContainerHash` | Chain link to previous vortex |
-| `containerHash` | Full integrity hash |
+| `containerHash` | `sha256(abi.encode(proposalHash, timestamp, resonance7D, gematria, moral, fusion, photonFactorScaled, previousContainerHash))` |
 | `source` | `"human" | "agent" | "ambient"` |
 
 **Key features:**
@@ -222,7 +222,7 @@ Audit trail: `GovernanceResult.moralOverride` = `'rejected_critical'` | `'downgr
 
 ### TypeScript Mirror
 
-`mcp/lib/temporalContainer.ts` (mirrored in `src/lib/temporalContainer.ts`):
+`mcp/lib/containerDigest.ts` is the one digest implementation. `mcp/lib/temporalContainer.ts` and `src/lib/temporalContainer.ts` both call it, and the bytes match `TemporalContainerRegistry.computeContainerHash`. A record minted before the link was committed is still SHA-256 of the old JSON object, and `verifyContainerRecord` accepts that digest as scheme `legacy`.
 
 - `governanceToContainer()` — converts `EnhancedGovernanceDecision` into `ContainerVortex`
 - `containerToContractParams()` — formats container for on-chain submission
