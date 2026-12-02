@@ -7,7 +7,7 @@ import { readVortexSigningKey } from './writeGate.js'
 import { chainPreviousForNewContainer, persistContainerToChain } from './contractClient.js'
 import { getRedisClient } from '../pubsub.js'
 import { containerOriginHashField } from './containerOrigin.js'
-import { containersKey, REGISTRY_ADDRESS } from './chainAddresses.js'
+import { containersKey, vortexRegisteredKey, REGISTRY_ADDRESS } from './chainAddresses.js'
 import { temporalManifold } from './temporalManifold.js'
 
 const REDIS_CONTAINER_KEY = containersKey(REGISTRY_ADDRESS)
@@ -354,6 +354,7 @@ export class AmbientField {
                   .lpush(REDIS_CONTAINER_KEY, JSON.stringify(stored.container))
                   .ltrim(REDIS_CONTAINER_KEY, 0, MAX_REDIS_CONTAINERS - 1)
                   .hset(origin.key, origin.field, origin.value)
+                  .sadd(vortexRegisteredKey(REGISTRY_ADDRESS), stored.container.containerId.toLowerCase())
                   .exec()
               }
             } catch { /* Redis unavailable */ }

@@ -28,7 +28,16 @@ The `mcp/railway.toml` and `mcp/package.json` configure the build automatically.
 vercel --prod
 ```
 
-Deploys from the repo root. The `.vercelignore` excludes `mcp/`, `.strray/`, `.opencode/`, `docs/reflections/`, and test files.
+Deploys from the repo root. The UI imports `mcp/lib/containerDigest` and `mcp/lib/looseContract`, so `mcp/lib/` ships. The `.vercelignore` keeps out the rest of the Railway server in `mcp/`, `.env` files and keys at any depth, Foundry output in `contracts/`, `.strray/`, `.opencode/`, `docs/reflections/`, and test files. Vercel is not connected to Git, so nothing deploys on push: run `vercel --prod` from the repo root.
+
+## Docs site
+
+The Docusaurus site in `documentation/` is the `dynamo-docs` Vercel project (https://dynamo-docs.vercel.app). It is not connected to Git either. Deploy it from that folder:
+
+```bash
+cd documentation
+vercel --prod
+```
 
 ## Redis
 

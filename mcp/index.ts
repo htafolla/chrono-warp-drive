@@ -2299,10 +2299,12 @@ app.post('/govern_with_solar', async (c: Context) => {
         const client = await getRedisClient()
         if (client) {
           const origin = containerOriginHashField(container.containerId, 'real')
+          // The container is on the registry now, so /vortex/statuses must say inRegistry.
           await client.multi()
             .lpush(REDIS_CONTAINER_KEY, JSON.stringify(container))
             .ltrim(REDIS_CONTAINER_KEY, 0, MAX_REDIS_CONTAINERS - 1)
             .hset(origin.key, origin.field, origin.value)
+            .sadd(REDIS_VORTEX_KEY_REGISTERED, container.containerId.toLowerCase())
             .exec()
         }
       } catch { /* Redis unavailable */ }
@@ -4848,11 +4850,12 @@ mountDevSeedRoute(app, async (c: Context) => {
         const client = await getRedisClient()
         if (client) {
           const origin = containerOriginHashField(saved.containerId, 'seed', SEED_ROUTE_SOURCE)
-          await client.multi()
+          const batch = client.multi()
             .lpush(REDIS_CONTAINER_KEY, JSON.stringify(saved))
             .ltrim(REDIS_CONTAINER_KEY, 0, MAX_REDIS_CONTAINERS - 1)
             .hset(origin.key, origin.field, origin.value)
-            .exec()
+          if (entry.onChain) batch.sadd(REDIS_VORTEX_KEY_REGISTERED, saved.containerId.toLowerCase())
+          await batch.exec()
           entry.store = true
         }
       } catch { /* redis failed */ }
