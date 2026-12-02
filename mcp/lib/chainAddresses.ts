@@ -34,3 +34,54 @@ export function vortexRegisteredKey(registry: string): string {
     ? 'dynamo:vortex:registered'
     : `dynamo:vortex:registered:${registry.toLowerCase()}`
 }
+
+/**
+ * Redis state that belongs to one contract. `base` is the legacy key. The legacy
+ * address keeps it unchanged, so old history stays where it is. Any other address
+ * gets its own key, and none of the legacy rows are read for it.
+ */
+function scoped(base: string, address: string, legacy: string): string {
+  return address.toLowerCase() === legacy.toLowerCase() ? base : `${base}:${address.toLowerCase()}`
+}
+
+/** Bases of the registry-scoped keys (the legacy names). */
+export const CONTAINER_LIST_BASE = 'dynamo:containers'
+export const CONTAINER_ORIGIN_BASE = 'dynamo:containers:origin'
+
+/** Bases of the token-scoped mint keys (the legacy names). */
+export const MINT_BACKLOG_BASE = 'vortex:mint:backlog'
+export const MINT_BACKLOG_DEAD_BASE = 'vortex:mint:backlog:dead'
+export const MINT_BACKLOG_LOCK_BASE = 'vortex:mint:backlog:lock'
+export const MINT_PENDING_BASE = 'vortex:mint:pending'
+export const MINT_PRESEND_BASE = 'vortex:mint:presend'
+export const MINT_SEND_BASE = 'vortex:mint:send'
+
+/** The container list that /containers serves and boot restores, per registry. */
+export function containersKey(registry: string): string {
+  return scoped(CONTAINER_LIST_BASE, registry, LEGACY_REGISTRY_ADDRESS)
+}
+
+/** Origin tags (seed or real) for that list, per registry. */
+export function containerOriginKey(registry: string): string {
+  return scoped(CONTAINER_ORIGIN_BASE, registry, LEGACY_REGISTRY_ADDRESS)
+}
+
+export function mintBacklogKey(token: string): string {
+  return scoped(MINT_BACKLOG_BASE, token, LEGACY_VORTEX_TOKEN_ADDRESS)
+}
+export function mintBacklogDeadKey(token: string): string {
+  return scoped(MINT_BACKLOG_DEAD_BASE, token, LEGACY_VORTEX_TOKEN_ADDRESS)
+}
+export function mintBacklogLockKey(token: string): string {
+  return scoped(MINT_BACKLOG_LOCK_BASE, token, LEGACY_VORTEX_TOKEN_ADDRESS)
+}
+export function mintPendingKey(token: string): string {
+  return scoped(MINT_PENDING_BASE, token, LEGACY_VORTEX_TOKEN_ADDRESS)
+}
+export function mintPresendKey(token: string): string {
+  return scoped(MINT_PRESEND_BASE, token, LEGACY_VORTEX_TOKEN_ADDRESS)
+}
+/** Prefix for the per-hash send claim. The legacy form is `vortex:mint:send:`. */
+export function mintSendPrefix(token: string): string {
+  return `${scoped(MINT_SEND_BASE, token, LEGACY_VORTEX_TOKEN_ADDRESS)}:`
+}

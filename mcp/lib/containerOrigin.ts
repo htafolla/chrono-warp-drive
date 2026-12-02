@@ -1,3 +1,4 @@
+import { containerOriginKey, REGISTRY_ADDRESS } from './chainAddresses.js'
 import containerClasses from '../data/container-classes.json' with { type: 'json' }
 
 interface ContainerClassRow {
@@ -21,7 +22,7 @@ const EVIDENCE_UNKNOWN_IDS = loadEvidenceUnknownIds(containerClasses)
  * containerToContractParams, or storeContainer args.
  * A hash has no per-field TTL. EXPIRE on this key would drop every origin tag, so none is set.
  */
-export const REDIS_CONTAINER_ORIGIN_KEY = 'dynamo:containers:origin'
+export const REDIS_CONTAINER_ORIGIN_KEY = containerOriginKey(REGISTRY_ADDRESS)
 
 /** Dev route that writes random-metric containers. */
 export const SEED_ROUTE_SOURCE = '/dev/seed-containers'

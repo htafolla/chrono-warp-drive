@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChainExecutor, RegistryContainer } from '../../mcp/lib/chainPort'
 import type { ContainerVortex } from '../../mcp/lib/temporalContainer'
 import { ambientField } from '../../mcp/lib/ambientField.js'
+import { containersKey, mintBacklogKey, mintBacklogDeadKey, mintBacklogLockKey, mintPendingKey, mintPresendKey, mintSendPrefix, REGISTRY_ADDRESS, VORTEX_TOKEN_ADDRESS } from '../../mcp/lib/chainAddresses'
 import { clearRedisClientForTests, setRedisClientForTests } from '../../mcp/redisTestHooks'
 
 const realSetTimeout = globalThis.setTimeout.bind(globalThis)
@@ -604,7 +605,13 @@ class MemoryRedisMulti {
   }
 }
 
-const MINT_BACKLOG_KEY = 'vortex:mint:backlog'
+const MINT_BACKLOG_KEY = mintBacklogKey(VORTEX_TOKEN_ADDRESS)
+const MINT_BACKLOG_DEAD_KEY = mintBacklogDeadKey(VORTEX_TOKEN_ADDRESS)
+const MINT_BACKLOG_LOCK_KEY = mintBacklogLockKey(VORTEX_TOKEN_ADDRESS)
+const CONTAINERS_KEY = containersKey(REGISTRY_ADDRESS)
+const MINT_PENDING_KEY = mintPendingKey(VORTEX_TOKEN_ADDRESS)
+const MINT_PRESEND_KEY = mintPresendKey(VORTEX_TOKEN_ADDRESS)
+const MINT_SEND_PREFIX = mintSendPrefix(VORTEX_TOKEN_ADDRESS)
 
 async function flushTicks(times = 8): Promise<void> {
   for (let i = 0; i < times; i += 1) {
@@ -1230,8 +1237,8 @@ describe('mint abuse limits', () => {
     const decoyHash = nextId()
     stub.containers.set(id.toLowerCase(), registryContainer(id, registryHash))
     stub.mintedOnChain.set(registryHash.toLowerCase(), '4')
-    await redis.lpush('dynamo:containers', JSON.stringify(sampleVortex(id, decoyHash)))
-    const listed = await redis.lrange('dynamo:containers', 0, -1)
+    await redis.lpush(CONTAINERS_KEY, JSON.stringify(sampleVortex(id, decoyHash)))
+    const listed = await redis.lrange(CONTAINERS_KEY, 0, -1)
     expect(listed.join('\n')).not.toContain(registryHash)
     const signed = await mint(signedMint(id, registryHash, address(80)), {
       ...authHeader(),
@@ -1435,7 +1442,7 @@ describe('mint abuse limits', () => {
       expect(await autoMintVortex(vortex, 'rpc-down')).toBeNull()
       expect(stub.autoMints).toEqual([])
       expect(String(await redis.lindex(MINT_BACKLOG_KEY, 0))).toContain(id)
-      await redis.lpush('dynamo:containers', JSON.stringify(vortex))
+      await redis.lpush(CONTAINERS_KEY, JSON.stringify(vortex))
       resetBootMemoryForTests()
       resetWriteGuardsForTests()
       stub.existingMintErrorIds.delete(id.toLowerCase())
@@ -1561,7 +1568,7 @@ describe('mint abuse limits', () => {
       expect(stub.autoMints).toEqual([])
       expect(stub.writeCalls).toBe(2)
       expect(await redis.lindex(MINT_BACKLOG_KEY, 0)).toBeNull()
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(1)
       expect(dead[0]).toContain('reverted')
       expect(dead[0]).toContain(missedId)
@@ -1600,7 +1607,7 @@ describe('mint abuse limits', () => {
       await replayMintBacklog()
       expect(stub.autoMints).toEqual([onChainMintId(goodId)])
       expect(await redis.lrange(MINT_BACKLOG_KEY, 0, -1)).toEqual([])
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(2)
       expect(dead[0]).toContain('invalid json')
       expect(dead[1]).toContain('missing container')
@@ -1620,8 +1627,8 @@ describe('mint abuse limits', () => {
     rememberContainerForTests(vortex)
     const original = 'saved at skip '.repeat(12)
     const saved = original.slice(0, 140)
-    await redis.lpush('dynamo:containers', JSON.stringify(sampleVortex(nextId(), nextId())))
-    const listed = await redis.lrange('dynamo:containers', 0, -1)
+    await redis.lpush(CONTAINERS_KEY, JSON.stringify(sampleVortex(nextId(), nextId())))
+    const listed = await redis.lrange(CONTAINERS_KEY, 0, -1)
     expect(listed.join('\n')).not.toContain(id)
     expect(listed.join('\n')).not.toContain(saved)
     stub.existingMintErrorIds.add(id.toLowerCase())
@@ -1664,7 +1671,7 @@ describe('mint abuse limits', () => {
       expect(await redis.lindex(MINT_BACKLOG_KEY, 0)).toBeNull()
       expect(stub.writeCalls).toBe(1)
       expect(stub.autoMints).toEqual([])
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(1)
       expect(dead[0]).toContain('reverted')
       const otherId = nextId()
@@ -1790,13 +1797,13 @@ describe('mint abuse limits', () => {
       await replayMintBacklog()
       expect(stub.writeCalls).toBe(1)
       expect(stub.autoMints).toEqual([])
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(1)
       expect(dead[0]).toContain('reverted')
       expect(dead[0]).toContain(badId)
       await replayMintBacklog()
       expect(stub.writeCalls).toBe(1)
-      expect(await redis.lrange('vortex:mint:backlog:dead', 0, -1)).toHaveLength(1)
+      expect(await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)).toHaveLength(1)
     } finally {
       errorSpy.mockRestore()
       logSpy.mockRestore()
@@ -1859,7 +1866,7 @@ describe('mint abuse limits', () => {
       expect(stub.autoMints).toEqual([onChainMintId(goodId)])
       expect(stub.proposalTexts).toEqual(['kept text'])
       expect(await redis.lrange(MINT_BACKLOG_KEY, 0, -1)).toEqual([])
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(5)
       expect(dead.filter((row) => row.includes('missing ids'))).toHaveLength(3)
       expect(dead.filter((row) => row.includes('missing proposal text'))).toHaveLength(2)
@@ -1936,10 +1943,10 @@ describe('mint abuse limits', () => {
         await new Promise<void>((resolve) => { realSetTimeout(resolve, 0) })
       }
       expect(stub.autoMintEntered).toBe(1)
-      await redis.set('vortex:mint:backlog:lock', 'intruder', 'PX', 240000)
+      await redis.set(MINT_BACKLOG_LOCK_KEY, 'intruder', 'PX', 240000)
       releaseHold()
       await draining
-      expect(await redis.get('vortex:mint:backlog:lock')).toBe('intruder')
+      expect(await redis.get(MINT_BACKLOG_LOCK_KEY)).toBe('intruder')
       expect(stub.autoMints).toEqual([onChainMintId(id)])
       expect(String(await redis.lindex(MINT_BACKLOG_KEY, 0))).toContain(laterId)
     } finally {
@@ -1957,7 +1964,7 @@ describe('mint abuse limits', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       await replayMintBacklog()
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(1000)
       expect(dead[0]).toContain('{bad 1')
       expect(dead[999]).toContain('{bad 1000')
@@ -2401,7 +2408,7 @@ describe('mint abuse limits', () => {
     rememberContainerForTests(sampleVortex(idA, hashA))
     rememberContainerForTests(sampleVortex(idB, hashB))
     const expiredAt = Date.now() - 1_000
-    await redis.hset('vortex:mint:pending', hashA.toLowerCase(), JSON.stringify({
+    await redis.hset(MINT_PENDING_KEY, hashA.toLowerCase(), JSON.stringify({
       txHash: pendingHash,
       containerId: idA,
       containerHash: hashA,
@@ -2436,14 +2443,14 @@ describe('mint abuse limits', () => {
       expect(stub.autoMints).toEqual([])
       expect(stub.autoMintEntered).toBe(0)
       expect(stub.mintEntered).toBe(0)
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(1)
       const letter = JSON.parse(dead[0]) as { proposal?: string; oldHash?: string; reason?: string; timestamp?: string }
       expect(letter.proposal).toBe('expired head')
       expect(letter.oldHash).toBe(pendingHash)
       expect(letter.reason).toBe('expired')
       expect(letter.timestamp).toEqual(expect.any(String))
-      const stored = JSON.parse(String(await redis.hget('vortex:mint:pending', hashA.toLowerCase()))) as { state?: string; txHash?: string }
+      const stored = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, hashA.toLowerCase()))) as { state?: string; txHash?: string }
       expect(stored.state).toBe('expired')
       expect(stored.txHash).toBe(pendingHash)
       expect(String(await redis.lindex(MINT_BACKLOG_KEY, 0))).toContain(idB)
@@ -2451,7 +2458,7 @@ describe('mint abuse limits', () => {
       await replayMintBacklog()
       expect(stub.autoMints).toEqual([onChainMintId(idB)])
       expect(stub.autoMints).not.toContain(onChainMintId(idA))
-      expect(await redis.lrange('vortex:mint:backlog:dead', 0, -1)).toHaveLength(1)
+      expect(await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)).toHaveLength(1)
 
       stub.receipts.set(pendingHash.toLowerCase(), 'success')
       stub.mintedOnChain.set(idA.toLowerCase(), '11')
@@ -2481,7 +2488,7 @@ describe('mint abuse limits', () => {
     rememberContainerForTests(sampleVortex(idA, hashA))
     rememberContainerForTests(sampleVortex(idB, hashB))
     const expiresAt = Date.now() + 60_000
-    await redis.hset('vortex:mint:pending', hashA.toLowerCase(), JSON.stringify({
+    await redis.hset(MINT_PENDING_KEY, hashA.toLowerCase(), JSON.stringify({
       txHash: pendingHash,
       containerId: idA,
       containerHash: hashA,
@@ -2519,14 +2526,14 @@ describe('mint abuse limits', () => {
       expect(stub.autoMints).toEqual([])
       expect(stub.autoMintEntered).toBe(0)
       expect(stub.mintEntered).toBe(0)
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(1)
       const letter = JSON.parse(dead[0]) as { proposal?: string; oldHash?: string; reason?: string; timestamp?: string }
       expect(letter.proposal).toBe('replaced nonce')
       expect(letter.oldHash).toBe(pendingHash)
       expect(letter.reason).toBe('dropped')
       expect(letter.timestamp).toEqual(expect.any(String))
-      const stored = JSON.parse(String(await redis.hget('vortex:mint:pending', hashA.toLowerCase()))) as { state?: string; txHash?: string }
+      const stored = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, hashA.toLowerCase()))) as { state?: string; txHash?: string }
       expect(stored.state).toBe('dropped')
       expect(stored.txHash).toBe(pendingHash)
       expect(await redis.get('vortex:mint:cap:' + VORTEX_TREASURY.toLowerCase())).toBe('1')
@@ -2544,7 +2551,7 @@ describe('mint abuse limits', () => {
       expect(stub.mints).not.toContain(onChainMintId(idA))
       expect(stub.mintEntered).toBe(0)
       expect(stub.autoMintEntered).toBe(0)
-      expect(await redis.lrange('vortex:mint:backlog:dead', 0, -1)).toHaveLength(1)
+      expect(await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)).toHaveLength(1)
     } finally {
       errorSpy.mockRestore()
       logSpy.mockRestore()
@@ -2573,10 +2580,10 @@ describe('mint abuse limits', () => {
       expect(first.json.txHash).toBe(pendingHash)
       expect(stub.mintEntered).toBe(1)
 
-      const storedRaw = await redis.hget('vortex:mint:pending', hash.toLowerCase())
+      const storedRaw = await redis.hget(MINT_PENDING_KEY, hash.toLowerCase())
       const stored = JSON.parse(String(storedRaw)) as { expiresAt: number; state: string }
       stored.expiresAt = Date.now() - 1_000
-      await redis.hset('vortex:mint:pending', hash.toLowerCase(), JSON.stringify(stored))
+      await redis.hset(MINT_PENDING_KEY, hash.toLowerCase(), JSON.stringify(stored))
 
       stub.pendingTxHash = '0x' + '99'.repeat(32)
       const expired = await mint(signedMint(id, hash, to), {
@@ -2586,7 +2593,7 @@ describe('mint abuse limits', () => {
       expect(expired.status).toBe(202)
       expect(expired.json.txHash).toBe(pendingHash)
       expect(stub.mintEntered).toBe(1)
-      const afterExpiry = JSON.parse(String(await redis.hget('vortex:mint:pending', hash.toLowerCase()))) as { state?: string }
+      const afterExpiry = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, hash.toLowerCase()))) as { state?: string }
       expect(afterExpiry.state).toBe('expired')
 
       stub.receipts.set(pendingHash.toLowerCase(), 'success')
@@ -2639,7 +2646,7 @@ describe('mint abuse limits', () => {
     rememberContainerForTests(sampleVortex(expiredId, expiredHash))
     rememberContainerForTests(sampleVortex(droppedId, droppedHash))
     const now = Date.now()
-    await redis.hset('vortex:mint:pending', expiredHash.toLowerCase(), JSON.stringify({
+    await redis.hset(MINT_PENDING_KEY, expiredHash.toLowerCase(), JSON.stringify({
       txHash: expiredTx,
       containerId: expiredId,
       containerHash: expiredHash,
@@ -2648,7 +2655,7 @@ describe('mint abuse limits', () => {
       expiresAt: now - 1_000,
       state: 'pending',
     }))
-    await redis.hset('vortex:mint:pending', droppedHash.toLowerCase(), JSON.stringify({
+    await redis.hset(MINT_PENDING_KEY, droppedHash.toLowerCase(), JSON.stringify({
       txHash: droppedTx,
       containerId: droppedId,
       containerHash: droppedHash,
@@ -2690,7 +2697,7 @@ describe('mint abuse limits', () => {
       expect(stub.autoMints).toEqual([])
       expect(stub.autoMintEntered).toBe(0)
       expect(stub.mintEntered).toBe(0)
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(2)
       const letters = dead.map((row) => JSON.parse(row) as { proposal?: string; oldHash?: string; reason?: string; timestamp?: string })
       const expiredLetter = letters.find((letter) => letter.reason === 'expired')
@@ -2699,10 +2706,10 @@ describe('mint abuse limits', () => {
       expect(droppedLetter).toMatchObject({ proposal: 'dropped over days', oldHash: droppedTx, reason: 'dropped' })
       expect(expiredLetter?.timestamp).toEqual(expect.any(String))
       expect(droppedLetter?.timestamp).toEqual(expect.any(String))
-      const expiredRecord = JSON.parse(String(await redis.hget('vortex:mint:pending', expiredHash.toLowerCase()))) as { state?: string; txHash?: string }
+      const expiredRecord = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, expiredHash.toLowerCase()))) as { state?: string; txHash?: string }
       expect(expiredRecord.state).toBe('expired')
       expect(expiredRecord.txHash).toBe(expiredTx)
-      const droppedRecord = JSON.parse(String(await redis.hget('vortex:mint:pending', droppedHash.toLowerCase()))) as { state?: string; txHash?: string }
+      const droppedRecord = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, droppedHash.toLowerCase()))) as { state?: string; txHash?: string }
       expect(droppedRecord.state).toBe('dropped')
       expect(droppedRecord.txHash).toBe(droppedTx)
     } finally {
@@ -2729,12 +2736,12 @@ describe('mint abuse limits', () => {
     const first = mint(signedMint(id, hash, to), authHeader())
     try {
       for (let i = 0; i < 40; i += 1) {
-        const raw = await redis.hget('vortex:mint:pending', hash.toLowerCase())
+        const raw = await redis.hget(MINT_PENDING_KEY, hash.toLowerCase())
         if (raw && stub.mintEntered >= 1) break
         await new Promise<void>((resolve) => { realSetTimeout(resolve, 0) })
       }
       expect(stub.mintEntered).toBe(1)
-      const during = JSON.parse(String(await redis.hget('vortex:mint:pending', hash.toLowerCase()))) as { txHash?: string }
+      const during = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, hash.toLowerCase()))) as { txHash?: string }
       expect(during.txHash).toBe(pendingHash)
 
       vi.resetModules()
@@ -2757,7 +2764,7 @@ describe('mint abuse limits', () => {
       crash(new Error('process crash during receipt wait'))
       const crashed = await first
       expect(crashed.status).toBe(500)
-      const kept = JSON.parse(String(await redis.hget('vortex:mint:pending', hash.toLowerCase()))) as { txHash?: string }
+      const kept = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, hash.toLowerCase()))) as { txHash?: string }
       expect(kept.txHash).toBe(pendingHash)
       resetWriteGuardsForTests()
       chain.setChainExecutorForTests(stub)
@@ -2873,10 +2880,10 @@ describe('mint abuse limits', () => {
       expect(dropped.json.txHash).toBe(deadHash)
       expect(stub.mintEntered).toBe(1)
       expect(stub.mints).toEqual([])
-      const stored = JSON.parse(String(await redis.hget('vortex:mint:pending', hash.toLowerCase()))) as { txHash?: string; state?: string }
+      const stored = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, hash.toLowerCase()))) as { txHash?: string; state?: string }
       expect(stored.txHash).toBe(deadHash)
       expect(stored.state).toBe('dropped')
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(1)
       const letter = JSON.parse(dead[0]) as { proposal?: string; containerHash?: string; oldHash?: string; reason?: string; timestamp?: string }
       expect(letter.proposal).toBe('the real proposal')
@@ -2885,7 +2892,7 @@ describe('mint abuse limits', () => {
       expect(letter.reason).toBe('dropped')
       expect(letter.timestamp).toEqual(expect.any(String))
       await replayMintBacklog()
-      expect(await redis.lrange('vortex:mint:backlog:dead', 0, -1)).toHaveLength(1)
+      expect(await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)).toHaveLength(1)
       expect(stub.writeCalls).toBe(1)
       expect(await redis.get('vortex:mint:cap:' + to.toLowerCase())).toBe('1')
       const again = await mint(signedMint(id, hash, to), authHeader())
@@ -2893,8 +2900,8 @@ describe('mint abuse limits', () => {
       expect(again.json.status).toBe('dropped')
       expect(again.json.txHash).toBe(deadHash)
       expect(stub.mintEntered).toBe(1)
-      expect(await redis.lrange('vortex:mint:backlog:dead', 0, -1)).toHaveLength(1)
-      const still = JSON.parse(String(await redis.hget('vortex:mint:pending', hash.toLowerCase()))) as { txHash?: string; state?: string }
+      expect(await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)).toHaveLength(1)
+      const still = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, hash.toLowerCase()))) as { txHash?: string; state?: string }
       expect(still.state).toBe('dropped')
       expect(still.txHash).toBe(deadHash)
     } finally {
@@ -2920,11 +2927,11 @@ describe('mint abuse limits', () => {
       const crashed = await mint(signedMint(id, hash, to), authHeader())
       expect(crashed.status).toBe(500)
       expect(stub.writeCalls).toBe(1)
-      expect(await redis.hget('vortex:mint:pending', hash.toLowerCase())).toBeNull()
-      const presend = JSON.parse(String(await redis.hget('vortex:mint:presend', hash.toLowerCase()))) as { nonce?: number; deployer?: string }
+      expect(await redis.hget(MINT_PENDING_KEY, hash.toLowerCase())).toBeNull()
+      const presend = JSON.parse(String(await redis.hget(MINT_PRESEND_KEY, hash.toLowerCase()))) as { nonce?: number; deployer?: string }
       expect(presend.nonce).toBe(7)
       expect(presend.deployer).toBe(stub.deployer)
-      await redis.del('vortex:mint:send:' + hash.toLowerCase())
+      await redis.del(MINT_SEND_PREFIX + hash.toLowerCase())
       resetWriteGuardsForTests()
       stub.pendingTxHash = '0x' + '11'.repeat(32)
       stub.nextReceiptStatus = 'success'
@@ -2956,14 +2963,14 @@ describe('mint abuse limits', () => {
         await new Promise<void>((resolve) => { realSetTimeout(resolve, 0) })
       }
       expect(stub.writeCalls).toBe(1)
-      expect(await redis.hget('vortex:mint:presend', hash.toLowerCase())).not.toBeNull()
+      expect(await redis.hget(MINT_PRESEND_KEY, hash.toLowerCase())).not.toBeNull()
       vi.resetModules()
       const hooks = await import('../../mcp/redisTestHooks')
       hooks.setRedisClientForTests(redis)
       const chain = await import('../../mcp/lib/chainPort')
       chain.setChainExecutorForTests(stub)
       const second = await import('../../mcp/index')
-      await redis.del('vortex:mint:send:' + hash.toLowerCase())
+      await redis.del(MINT_SEND_PREFIX + hash.toLowerCase())
       stub.writeHold = null
       const retry = await second.app.request('/vortex/mint', {
         method: 'POST',
@@ -2974,7 +2981,7 @@ describe('mint abuse limits', () => {
       expect(stub.writeCalls).toBe(1)
       await second.replayMintBacklog()
       expect(stub.writeCalls).toBe(1)
-      const dead = await redis.lrange('vortex:mint:backlog:dead', 0, -1)
+      const dead = await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)
       expect(dead).toHaveLength(1)
       const letter = JSON.parse(dead[0]) as { proposal?: string; nonce?: number; reason?: string }
       expect(letter.proposal).toBe(hash)
@@ -2999,14 +3006,14 @@ describe('mint abuse limits', () => {
       const failed = await mint(signedMint(id, hash, to), authHeader())
       expect(failed.status).toBe(500)
       expect(stub.writeCalls).toBe(0)
-      expect(await redis.hget('vortex:mint:presend', hash.toLowerCase())).toBeNull()
+      expect(await redis.hget(MINT_PRESEND_KEY, hash.toLowerCase())).toBeNull()
       expect(await redis.get('vortex:mint:cap:' + to.toLowerCase())).toBeNull()
-      expect(await redis.get('vortex:mint:send:' + hash.toLowerCase())).toBeNull()
+      expect(await redis.get(MINT_SEND_PREFIX + hash.toLowerCase())).toBeNull()
       const retry = await mint(signedMint(id, hash, to), authHeader())
       expect(retry.status).toBe(200)
       expect(stub.writeCalls).toBe(1)
       expect(await redis.get('vortex:mint:cap:' + to.toLowerCase())).toBe('1')
-      expect(await redis.lrange('vortex:mint:backlog:dead', 0, -1)).toHaveLength(0)
+      expect(await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)).toHaveLength(0)
     } finally {
       errorSpy.mockRestore()
     }
@@ -3028,13 +3035,13 @@ describe('mint abuse limits', () => {
       const failed = await mint(signedMint(id, hash, to), authHeader())
       expect(failed.status).toBe(500)
       expect(stub.writeCalls).toBe(1)
-      expect(await redis.hget('vortex:mint:presend', hash.toLowerCase())).not.toBeNull()
-      await redis.del('vortex:mint:send:' + hash.toLowerCase())
+      expect(await redis.hget(MINT_PRESEND_KEY, hash.toLowerCase())).not.toBeNull()
+      await redis.del(MINT_SEND_PREFIX + hash.toLowerCase())
       resetWriteGuardsForTests()
       const retry = await mint(signedMint(id, hash, to), authHeader())
       expect(retry.status).toBe(409)
       expect(stub.writeCalls).toBe(1)
-      expect(await redis.lrange('vortex:mint:backlog:dead', 0, -1)).toHaveLength(1)
+      expect(await redis.lrange(MINT_BACKLOG_DEAD_KEY, 0, -1)).toHaveLength(1)
       expect(await redis.get('vortex:mint:cap:' + to.toLowerCase())).toBe('1')
     } finally {
       errorSpy.mockRestore()
@@ -3096,7 +3103,7 @@ describe('mint abuse limits', () => {
       expiresAt,
     }))
     const landedHash = nextId()
-    await redis.hset('vortex:mint:pending', landedHash.toLowerCase(), JSON.stringify({
+    await redis.hset(MINT_PENDING_KEY, landedHash.toLowerCase(), JSON.stringify({
       txHash: '0x' + '87'.repeat(32),
       containerId: nextId(),
       containerHash: landedHash,
@@ -3109,10 +3116,10 @@ describe('mint abuse limits', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       await replayMintBacklog()
-      const stored = JSON.parse(String(await redis.hget('vortex:mint:pending', hash.toLowerCase()))) as { txHash?: string; state?: string }
+      const stored = JSON.parse(String(await redis.hget(MINT_PENDING_KEY, hash.toLowerCase()))) as { txHash?: string; state?: string }
       expect(stored.txHash).toBe(pendingHash)
       expect(stored.state).toBe('pending')
-      expect(await redis.hget('vortex:mint:pending', landedHash.toLowerCase())).toBeNull()
+      expect(await redis.hget(MINT_PENDING_KEY, landedHash.toLowerCase())).toBeNull()
       expect(stub.autoMints).toEqual([])
     } finally {
       errorSpy.mockRestore()

@@ -19,6 +19,77 @@ describe('contract addresses', () => {
   })
 })
 
+describe('per-contract Redis namespacing', () => {
+  const NEW_REG = server.REGISTRY_ADDRESS.toLowerCase()
+  const NEW_TOK = server.VORTEX_TOKEN_ADDRESS.toLowerCase()
+
+  it('legacy registry keeps the un-suffixed container list and origin hash', () => {
+    expect(server.containersKey(server.LEGACY_REGISTRY_ADDRESS)).toBe('dynamo:containers')
+    expect(server.containerOriginKey(server.LEGACY_REGISTRY_ADDRESS)).toBe('dynamo:containers:origin')
+    expect(server.containersKey(server.LEGACY_REGISTRY_ADDRESS.toUpperCase().replace('0X', '0x'))).toBe('dynamo:containers')
+  })
+
+  it('the new registry gets its own container list and origin hash', () => {
+    expect(server.containersKey(server.REGISTRY_ADDRESS)).toBe(`dynamo:containers:${NEW_REG}`)
+    expect(server.containerOriginKey(server.REGISTRY_ADDRESS)).toBe(`dynamo:containers:origin:${NEW_REG}`)
+  })
+
+  it('legacy token keeps the un-suffixed mint queue keys', () => {
+    const t = server.LEGACY_VORTEX_TOKEN_ADDRESS
+    expect(server.mintBacklogKey(t)).toBe('vortex:mint:backlog')
+    expect(server.mintBacklogDeadKey(t)).toBe('vortex:mint:backlog:dead')
+    expect(server.mintBacklogLockKey(t)).toBe('vortex:mint:backlog:lock')
+    expect(server.mintPendingKey(t)).toBe('vortex:mint:pending')
+    expect(server.mintPresendKey(t)).toBe('vortex:mint:presend')
+    expect(server.mintSendPrefix(t)).toBe('vortex:mint:send:')
+  })
+
+  it('the new token gets its own mint queue keys', () => {
+    const t = server.VORTEX_TOKEN_ADDRESS
+    expect(server.mintBacklogKey(t)).toBe(`vortex:mint:backlog:${NEW_TOK}`)
+    expect(server.mintBacklogDeadKey(t)).toBe(`vortex:mint:backlog:dead:${NEW_TOK}`)
+    expect(server.mintBacklogLockKey(t)).toBe(`vortex:mint:backlog:lock:${NEW_TOK}`)
+    expect(server.mintPendingKey(t)).toBe(`vortex:mint:pending:${NEW_TOK}`)
+    expect(server.mintPresendKey(t)).toBe(`vortex:mint:presend:${NEW_TOK}`)
+    expect(server.mintSendPrefix(t)).toBe(`vortex:mint:send:${NEW_TOK}:`)
+  })
+
+  it('no current key equals any legacy key, so no legacy row is read or minted', () => {
+    const legacy = [
+      server.containersKey(server.LEGACY_REGISTRY_ADDRESS),
+      server.containerOriginKey(server.LEGACY_REGISTRY_ADDRESS),
+      server.mintBacklogKey(server.LEGACY_VORTEX_TOKEN_ADDRESS),
+      server.mintBacklogDeadKey(server.LEGACY_VORTEX_TOKEN_ADDRESS),
+      server.mintBacklogLockKey(server.LEGACY_VORTEX_TOKEN_ADDRESS),
+      server.mintPendingKey(server.LEGACY_VORTEX_TOKEN_ADDRESS),
+      server.mintPresendKey(server.LEGACY_VORTEX_TOKEN_ADDRESS),
+      server.mintSendPrefix(server.LEGACY_VORTEX_TOKEN_ADDRESS),
+      server.vortexMintKey(server.LEGACY_VORTEX_TOKEN_ADDRESS),
+      server.vortexRegisteredKey(server.LEGACY_REGISTRY_ADDRESS),
+    ]
+    const current = [
+      server.containersKey(server.REGISTRY_ADDRESS),
+      server.containerOriginKey(server.REGISTRY_ADDRESS),
+      server.mintBacklogKey(server.VORTEX_TOKEN_ADDRESS),
+      server.mintBacklogDeadKey(server.VORTEX_TOKEN_ADDRESS),
+      server.mintBacklogLockKey(server.VORTEX_TOKEN_ADDRESS),
+      server.mintPendingKey(server.VORTEX_TOKEN_ADDRESS),
+      server.mintPresendKey(server.VORTEX_TOKEN_ADDRESS),
+      server.mintSendPrefix(server.VORTEX_TOKEN_ADDRESS),
+      server.vortexMintKey(server.VORTEX_TOKEN_ADDRESS),
+      server.vortexRegisteredKey(server.REGISTRY_ADDRESS),
+    ]
+    for (const k of current) expect(legacy).not.toContain(k)
+    expect(new Set(current).size).toBe(current.length)
+  })
+
+  it('the origin key that the server writes follows the current registry', async () => {
+    const { REDIS_CONTAINER_ORIGIN_KEY, containerOriginHashField } = await import('../../mcp/lib/containerOrigin')
+    expect(REDIS_CONTAINER_ORIGIN_KEY).toBe(server.containerOriginKey(server.REGISTRY_ADDRESS))
+    expect(containerOriginHashField('0xabc', 'real').key).toBe(`dynamo:containers:origin:${NEW_REG}`)
+  })
+})
+
 describe('divine S_L display', () => {
   it('shows +∞ as ∞, and survives JSON', () => {
     expect(formatDivineScore(Number.POSITIVE_INFINITY)).toBe('∞')

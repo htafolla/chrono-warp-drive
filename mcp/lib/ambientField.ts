@@ -7,9 +7,10 @@ import { readVortexSigningKey } from './writeGate.js'
 import { chainPreviousForNewContainer, persistContainerToChain } from './contractClient.js'
 import { getRedisClient } from '../pubsub.js'
 import { containerOriginHashField } from './containerOrigin.js'
+import { containersKey, REGISTRY_ADDRESS } from './chainAddresses.js'
 import { temporalManifold } from './temporalManifold.js'
 
-const REDIS_CONTAINER_KEY = 'dynamo:containers'
+const REDIS_CONTAINER_KEY = containersKey(REGISTRY_ADDRESS)
 const MAX_REDIS_CONTAINERS = 1000
 const ECHO_SUFFIX = ' [echo]'
 
