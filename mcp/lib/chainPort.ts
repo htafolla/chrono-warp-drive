@@ -11,7 +11,7 @@ import {
   withChainWriteLock,
 } from './contractClient.js'
 import type { ContainerVortex } from './temporalContainer.js'
-import { VORTEX_TOKEN_ADDRESS } from './chainAddresses.js'
+import { VORTEX_TOKEN_ADDRESS, vortexMintKey } from './chainAddresses.js'
 import { getRedisClient } from '../pubsub.js'
 
 export { VORTEX_TOKEN_ADDRESS }
@@ -498,7 +498,7 @@ class LiveChainExecutor implements ChainExecutor {
       }) as bigint
       if (tid !== 0n) {
         const client = await getRedisClient()
-        if (client) await client.hset('dynamo:vortex:mint', id.toLowerCase(), tid.toString())
+        if (client) await client.hset(vortexMintKey(VORTEX_TOKEN_ADDRESS), id.toLowerCase(), tid.toString())
       }
     } catch { /* Redis optional */ }
     return { txHash: settled.txHash, receiptStatus: 'success', nonce: submitted.nonce }

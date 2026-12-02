@@ -85,3 +85,13 @@ export function mintPresendKey(token: string): string {
 export function mintSendPrefix(token: string): string {
   return `${scoped(MINT_SEND_BASE, token, LEGACY_VORTEX_TOKEN_ADDRESS)}:`
 }
+
+/** Prefix of the chain-save ledger rows (proposal hash -> tx), per registry. Legacy form: `vortex:chain-save:`. */
+export function chainSavePrefix(registry: string): string {
+  return `${scoped('vortex:chain-save', registry, LEGACY_REGISTRY_ADDRESS)}:`
+}
+
+/** Base of the cached token image keys (`<base>:<tokenId>`), per token. Legacy form: `dynamo:vortex:token-image`. */
+export function tokenImageKeyBase(token: string): string {
+  return scoped('dynamo:vortex:token-image', token, LEGACY_VORTEX_TOKEN_ADDRESS)
+}

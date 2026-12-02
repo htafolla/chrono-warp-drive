@@ -80,7 +80,7 @@ import {
 } from './lib/x402Exact.js'
 import { claimPaidUnfulfilled, readPaidUnfulfilled, reopenPaidUnfulfilled, seedPaidUnfulfilled } from './lib/paidUnfulfilled.js'
 import { VORTEX_TOKEN_ADDRESS, VORTEX_TREASURY, getChainExecutor, isMintNotSent, onChainMintId, type RegistryContainer } from './lib/chainPort.js'
-import { vortexMintKey, vortexRegisteredKey, containersKey, mintBacklogKey, mintBacklogDeadKey, mintBacklogLockKey, mintPendingKey, mintPresendKey, mintSendPrefix } from './lib/chainAddresses.js'
+import { vortexMintKey, vortexRegisteredKey, containersKey, mintBacklogKey, mintBacklogDeadKey, mintBacklogLockKey, mintPendingKey, mintPresendKey, mintSendPrefix, tokenImageKeyBase } from './lib/chainAddresses.js'
 
 interface PersistHttpAuth {
   authorization?: string
@@ -124,7 +124,7 @@ const MAX_REDIS_CONTAINERS = 1000
 // stay under the old keys and never answer for the current contracts.
 const REDIS_VORTEX_KEY_MINT = vortexMintKey(VORTEX_TOKEN_ADDRESS)
 const REDIS_VORTEX_KEY_REGISTERED = vortexRegisteredKey(CONTRACT_ADDRESS)
-const REDIS_VORTEX_TOKEN_IMAGE = 'dynamo:vortex:token-image'
+const REDIS_VORTEX_TOKEN_IMAGE = tokenImageKeyBase(VORTEX_TOKEN_ADDRESS)
 const TOKEN_IMAGE_TTL = 86400
 
 const MINT_BACKLOG_KEY = mintBacklogKey(VORTEX_TOKEN_ADDRESS)
