@@ -3,6 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts'
 import type { ContainerVortex } from './temporalContainer.js'
 import { containerToContractParams, relinkContainerToChainHead, ZERO_CONTAINER_HASH } from './temporalContainer.js'
 import { readContractView, writeContractTx } from './looseContract.js'
+import { REGISTRY_ADDRESS } from './chainAddresses.js'
 
 const RPC_URLS = [
   'https://mainnet.base.org',
@@ -34,7 +35,7 @@ export const baseMainnet = defineChain({
   rpcUrls: { default: { http: UNIQUE_RPC_URLS } },
 })
 
-export const CONTRACT_ADDRESS = '0xCB418F081D4fDAD6B2b17027294865B26cb26855'
+export const CONTRACT_ADDRESS = REGISTRY_ADDRESS
 
 export function getPrivateKey(): `0x${string}` {
   const pk = process.env.DEPLOYER_PRIVATE_KEY

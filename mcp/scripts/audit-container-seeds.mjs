@@ -25,6 +25,7 @@ const ABI = JSON.parse(readFileSync(join(scriptDir, '../lib/abi/TemporalContaine
 const OUT_JSON = join(repoRoot, 'docs/empirical/container-seed-audit.json')
 const OUT_MD = join(repoRoot, 'docs/empirical/container-seed-audit.md')
 const OUT_RUNTIME = join(scriptDir, '../data/container-classes.json')
+// The seed audit is of the legacy registry (933 containers), on purpose.
 const REGISTRY = '0xCB418F081D4fDAD6B2b17027294865B26cb26855'
 const RPCS = ['https://mainnet.base.org', 'https://base-rpc.publicnode.com']
 

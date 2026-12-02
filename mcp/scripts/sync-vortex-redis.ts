@@ -23,10 +23,9 @@ function failNote(message: unknown): void {
   process.stderr.write(`${String(message)}\n`)
 }
 
-const VORTEX_TOKEN_ADDRESS = '0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9'
-const REGISTRY_ADDRESS = '0xCB418F081D4fDAD6B2b17027294865B26cb26855'
-const REDIS_VORTEX_KEY_MINT = 'dynamo:vortex:mint'
-const REDIS_CONTAINER_KEY = 'dynamo:vortex:containers'
+import { REGISTRY_ADDRESS, VORTEX_TOKEN_ADDRESS, vortexMintKey, containersKey } from '../lib/chainAddresses.js'
+const REDIS_VORTEX_KEY_MINT = vortexMintKey(VORTEX_TOKEN_ADDRESS)
+const REDIS_CONTAINER_KEY = containersKey(REGISTRY_ADDRESS)
 
 const RPC_URLS = [
   'https://mainnet.base.org',

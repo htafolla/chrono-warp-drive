@@ -1,8 +1,9 @@
 import { getRedisClient } from '../pubsub.js'
 import { hashProposalText } from './temporalContainer.js'
+import { chainSavePrefix, REGISTRY_ADDRESS } from './chainAddresses.js'
 
 /** Same Redis the container list uses. Field is the proposal hash, not process memory. */
-export const CHAIN_SAVE_LEDGER_PREFIX = 'vortex:chain-save:'
+export const CHAIN_SAVE_LEDGER_PREFIX = chainSavePrefix(REGISTRY_ADDRESS)
 /** A crashed runner must not block the proposal forever. A finished row has no TTL. */
 const CHAIN_SAVE_RUNNING_TTL_MS = 10 * 60 * 1000
 const CHAIN_SAVE_POLL_MS = 200

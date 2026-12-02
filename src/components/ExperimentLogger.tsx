@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { ExperimentLog } from '@/types/blurrn-v4-6';
 import { Download, FileText, Calendar, CheckCircle, Clock, XCircle } from 'lucide-react';
+import { formatDivineScore } from '@/lib/divineFrame';
 
 interface ExperimentLoggerProps {
   experiments: ExperimentLog[];
@@ -205,7 +206,7 @@ export function ExperimentLogger({
               </div>
               <div>
                 <div className="text-muted-foreground">S_L Value</div>
-                <div className="font-mono">{currentExperiment.s_l_value.toExponential(2)}</div>
+                <div className="font-mono">{formatDivineScore(currentExperiment.s_l_value)}</div>
               </div>
               <div>
                 <div className="text-muted-foreground">τ (Tau)</div>

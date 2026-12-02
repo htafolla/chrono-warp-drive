@@ -14,7 +14,7 @@ import { asBigint, readContractView } from '../../mcp/lib/looseContract'
 
 export const CLAIMS_PAUSED_NOTICE = 'Claims are paused while we add signed vouchers.'
 
-const VORTEX_TOKEN_ADDRESS = '0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9'
+import { VORTEX_TOKEN_ADDRESS } from '@/config/contracts'
 const VORTEX_ABI = [
   {
     inputs: [{ internalType: 'uint256', name: 'tokenId', type: 'uint256' }],

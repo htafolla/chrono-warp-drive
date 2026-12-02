@@ -1288,7 +1288,7 @@ export function TPTTApp() {
               <CardContent>
                 <div className="space-y-2 font-mono text-sm">
                   <div><strong>TDF:</strong> tPTT × τ × (1 / (BlackHole_Seq_1 + BlackHole_Seq_2))</div>
-                  <div><strong>CTI:</strong> (TDF × cascade_index) ⊕ (τ × φ^n)</div>
+                  <div><strong>CTI:</strong> floor(TDF × cascade_index) XOR floor(τ × φ^n), clamped ±10^6</div>
                   <div><strong>Q_ent:</strong> abs(CTI × cos(φ*n/2)/π × sin(φ*n/4) × exp(-n/20)) × (1 + δφ) × log(n+1)</div>
                   <div><strong>cascade_index:</strong> floor(π / voids) + n</div>
                   <div className="pt-2 text-xs text-muted-foreground">

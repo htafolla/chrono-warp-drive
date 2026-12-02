@@ -80,6 +80,7 @@ import {
 } from './lib/x402Exact.js'
 import { claimPaidUnfulfilled, readPaidUnfulfilled, reopenPaidUnfulfilled, seedPaidUnfulfilled } from './lib/paidUnfulfilled.js'
 import { VORTEX_TOKEN_ADDRESS, VORTEX_TREASURY, getChainExecutor, isMintNotSent, onChainMintId, type RegistryContainer } from './lib/chainPort.js'
+import { vortexMintKey, vortexRegisteredKey, containersKey, mintBacklogKey, mintBacklogDeadKey, mintBacklogLockKey, mintPendingKey, mintPresendKey, mintSendPrefix, tokenImageKeyBase } from './lib/chainAddresses.js'
 
 interface PersistHttpAuth {
   authorization?: string
@@ -114,22 +115,27 @@ export function resetBootMemoryForTests(): void {
   latestContainerHash = ZERO_CONTAINER_HASH
 }
 
-const REDIS_CONTAINER_KEY = 'dynamo:containers'
+// The container list, its origin tags and the mint queue are keyed by contract too.
+// Legacy contracts keep the old names, so the 933 old containers never show up
+// under the current registry and a legacy backlog is never minted on the current token.
+const REDIS_CONTAINER_KEY = containersKey(CONTRACT_ADDRESS)
 const MAX_REDIS_CONTAINERS = 1000
-const REDIS_VORTEX_KEY_MINT = 'dynamo:vortex:mint'
-const REDIS_VORTEX_KEY_REGISTERED = 'dynamo:vortex:registered'
-const REDIS_VORTEX_TOKEN_IMAGE = 'dynamo:vortex:token-image'
+// Keyed by contract. The legacy token's mint map and the legacy registry's ids
+// stay under the old keys and never answer for the current contracts.
+const REDIS_VORTEX_KEY_MINT = vortexMintKey(VORTEX_TOKEN_ADDRESS)
+const REDIS_VORTEX_KEY_REGISTERED = vortexRegisteredKey(CONTRACT_ADDRESS)
+const REDIS_VORTEX_TOKEN_IMAGE = tokenImageKeyBase(VORTEX_TOKEN_ADDRESS)
 const TOKEN_IMAGE_TTL = 86400
 
-const MINT_BACKLOG_KEY = 'vortex:mint:backlog'
-const MINT_BACKLOG_DEAD_KEY = 'vortex:mint:backlog:dead'
-const MINT_BACKLOG_LOCK_KEY = 'vortex:mint:backlog:lock'
+const MINT_BACKLOG_KEY = mintBacklogKey(VORTEX_TOKEN_ADDRESS)
+const MINT_BACKLOG_DEAD_KEY = mintBacklogDeadKey(VORTEX_TOKEN_ADDRESS)
+const MINT_BACKLOG_LOCK_KEY = mintBacklogLockKey(VORTEX_TOKEN_ADDRESS)
 /** Same Redis the drain uses. Field is the containerHash. */
-const MINT_PENDING_KEY = 'vortex:mint:pending'
+const MINT_PENDING_KEY = mintPendingKey(VORTEX_TOKEN_ADDRESS)
 /** SET NX claim taken before a send. Held through the receipt wait. Expiry of this key is not permission to send again. */
-const MINT_SEND_PREFIX = 'vortex:mint:send:'
+const MINT_SEND_PREFIX = mintSendPrefix(VORTEX_TOKEN_ADDRESS)
 /** Nonce reserved before writeContract. No TTL. A crash after broadcast leaves this row. */
-const MINT_PRESEND_KEY = 'vortex:mint:presend'
+const MINT_PRESEND_KEY = mintPresendKey(VORTEX_TOKEN_ADDRESS)
 /** Atomic INCR cap. The key expires with MINT_ADDRESS_CAP_WINDOW_MS. */
 const MINT_CAP_PREFIX = 'vortex:mint:cap:'
 const MINT_CAP_HOLD_PREFIX = 'vortex:mint:cap-hold:'

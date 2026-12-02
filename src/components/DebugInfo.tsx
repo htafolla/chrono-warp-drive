@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Copy, Download, FileText, AlertTriangle } from 'lucide-react';
 import { DebugExporter } from '@/lib/debugExporter';
 import { toast } from 'sonner';
+import { formatDivineScore } from '@/lib/divineFrame';
 
 interface DebugInfoProps {
   currentState: any;
@@ -178,7 +179,7 @@ Generated: ${new Date().toISOString()}
 - TDF Value: ${debugState.tdfBreakthrough.components.TDF_value.toExponential(6)}
 - τ (Tau): ${debugState.tdfBreakthrough.components.tau}
 - BlackHole_Seq: ${debugState.tdfBreakthrough.components.BlackHole_Seq}
-- S_L (Dynamic): ${debugState.tdfBreakthrough.components.S_L}
+- S_L (Dynamic): ${formatDivineScore(debugState.tdfBreakthrough.components.S_L)}
 - E_t_growth: ${debugState.tdfBreakthrough.components.E_t_growth}
 
 ## Time Shift Status
@@ -231,7 +232,7 @@ Generated: ${new Date().toISOString()}
 - Phase: ${debugState.chronoTransport.oscillator.phase}
 
 ## Formula Breakdown
-- CTI = (TDF × cascade_index) ⊕ (τ × φ^n)
+- CTI = floor(TDF × cascade_index) XOR floor(τ × φ^n), clamped to ±10^6 (not Udification ⊕)
 - cascade_index = floor(π / voids) + n
 - Q_ent = |0.996 × (cos(φn/2)/π) × sin(φn/4) × exp(-n/20)| × (1+δφ) × log(n+1)
 `;

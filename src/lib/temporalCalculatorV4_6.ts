@@ -156,7 +156,7 @@ export class TemporalCalculatorV4_6 extends TemporalCalculatorV4 {
       `### Experiment ${index + 1}
 - **Timestamp:** ${new Date(log.timestamp).toISOString()}
 - **TDF Value:** ${log.tdf_value.toExponential(3)}
-- **S_L Value:** ${log.s_l_value}
+- **S_L Value:** ${log.s_l_value === Number.POSITIVE_INFINITY ? '∞' : log.s_l_value}
 - **Validation Status:** ${log.validation_status}
 - **Notes:** ${log.notes}
 `
