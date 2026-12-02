@@ -11,9 +11,10 @@ import {
   withChainWriteLock,
 } from './contractClient.js'
 import type { ContainerVortex } from './temporalContainer.js'
+import { VORTEX_TOKEN_ADDRESS } from './chainAddresses.js'
 import { getRedisClient } from '../pubsub.js'
 
-export const VORTEX_TOKEN_ADDRESS = '0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9' as const
+export { VORTEX_TOKEN_ADDRESS }
 export const VORTEX_TREASURY = '0xd45CcF98D6db5A36E7CdD10ffae0b685BF27CE43' as const
 /** Shorter than viem's 180s default so a 240s drain lock outlives one mint receipt. */
 export const MINT_RECEIPT_TIMEOUT_MS = 120_000

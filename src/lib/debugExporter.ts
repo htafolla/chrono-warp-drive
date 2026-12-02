@@ -6,6 +6,7 @@ import { TPTTv4_6Result, TDFComponents, TimeShiftMetrics, BlackHoleLightData, Bl
 import { TPTTv4_7Result, CTIComponents, ChronoTransportResult, DualBlackHoleSequence, CascadeParameters } from '@/types/blurrn-v4-7';
 import { Isotope } from './temporalCalculator';
 import { PHI } from './tlmConstants';
+import { formatDivineScore, jsonSafeScore } from './divineFrame';
 
 export interface ChronoTransportDebugState {
   isV47Active: boolean;
@@ -90,7 +91,7 @@ export interface DebugState {
       intermediateValues: {
         tau_calculation: number;
         blackhole_seq_steps: any;
-        s_l_dynamic: number;
+        s_l_dynamic: number | string;
         e_t_growth_factor: number;
       };
     };
@@ -349,7 +350,7 @@ export class DebugExporter {
               phi: appState.phi || PHI,
               sequence: tpttV46Result.v46_components.BlackHole_Seq
             },
-            s_l_dynamic: tpttV46Result.v46_components.S_L,
+            s_l_dynamic: jsonSafeScore(tpttV46Result.v46_components.S_L),
             e_t_growth_factor: tpttV46Result.v46_components.E_t_growth
           }
         },
@@ -576,7 +577,7 @@ ${debug.tdfBreakthrough ? `
 - TDF Value: ${debug.tdfBreakthrough.components.TDF_value.toExponential(3)}
 - τ (Tau): ${debug.tdfBreakthrough.components.tau.toFixed(3)}
 - BlackHole_Seq: ${debug.tdfBreakthrough.components.BlackHole_Seq.toFixed(6)}
-- S_L (Dynamic): ${debug.tdfBreakthrough.components.S_L.toFixed(3)}
+- S_L (Dynamic): ${formatDivineScore(debug.tdfBreakthrough.components.S_L, 3)}
 - E_t_growth: ${debug.tdfBreakthrough.components.E_t_growth.toFixed(3)}
 - Time Shift Capable: ${debug.tdfBreakthrough.timeShiftMetrics.timeShiftCapable ? 'YES' : 'NO'}
 - Oscillator Mode: ${debug.tdfBreakthrough.timeShiftMetrics.oscillatorMode}

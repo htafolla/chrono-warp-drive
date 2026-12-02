@@ -118,7 +118,7 @@ export function V46UserGuide({ isOpen, onClose }: V46UserGuideProps) {
                     <strong>CTI Formula</strong>
                   </div>
                   <div className="space-y-2 text-sm font-mono bg-muted p-3 rounded">
-                    <p>CTI = (TDF × cascade_index) ⊕ (τ × φ^n)</p>
+                    <p>CTI = floor(TDF × cascade_index) XOR floor(τ × φ^n), clamped ±10^6</p>
                     <p>cascade_index = floor(π / voids) + n</p>
                     <p>CTI capped at 1e6</p>
                   </div>
@@ -296,7 +296,7 @@ export function V46UserGuide({ isOpen, onClose }: V46UserGuideProps) {
                 <div className="bg-primary/10 p-4 rounded-lg border border-primary/20">
                   <strong className="block mb-2 text-primary">🚀 v4.7 Core Formulas</strong>
                   <div className="text-xs space-y-1 font-mono">
-                    <p>CTI = (TDF × cascade_index) ⊕ (τ × φ^n)</p>
+                    <p>CTI = floor(TDF × cascade_index) XOR floor(τ × φ^n), clamped ±10^6</p>
                     <p>cascade_index = floor(π / voids) + n</p>
                     <p>Q_ent = abs(CTI × cos(φn/2)/π × sin(φn/4) × exp(-n/20)) × (1 + δφ) × log(n+1)</p>
                     <p>score = min(1.0, (Q_ent × 10) + (CTI / 1e6) × 0.3)</p>

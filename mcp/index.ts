@@ -80,6 +80,7 @@ import {
 } from './lib/x402Exact.js'
 import { claimPaidUnfulfilled, readPaidUnfulfilled, reopenPaidUnfulfilled, seedPaidUnfulfilled } from './lib/paidUnfulfilled.js'
 import { VORTEX_TOKEN_ADDRESS, VORTEX_TREASURY, getChainExecutor, isMintNotSent, onChainMintId, type RegistryContainer } from './lib/chainPort.js'
+import { vortexMintKey, vortexRegisteredKey } from './lib/chainAddresses.js'
 
 interface PersistHttpAuth {
   authorization?: string
@@ -116,8 +117,10 @@ export function resetBootMemoryForTests(): void {
 
 const REDIS_CONTAINER_KEY = 'dynamo:containers'
 const MAX_REDIS_CONTAINERS = 1000
-const REDIS_VORTEX_KEY_MINT = 'dynamo:vortex:mint'
-const REDIS_VORTEX_KEY_REGISTERED = 'dynamo:vortex:registered'
+// Keyed by contract. The legacy token's mint map and the legacy registry's ids
+// stay under the old keys and never answer for the current contracts.
+const REDIS_VORTEX_KEY_MINT = vortexMintKey(VORTEX_TOKEN_ADDRESS)
+const REDIS_VORTEX_KEY_REGISTERED = vortexRegisteredKey(CONTRACT_ADDRESS)
 const REDIS_VORTEX_TOKEN_IMAGE = 'dynamo:vortex:token-image'
 const TOKEN_IMAGE_TTL = 86400
 

@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/dialog'
 import { CLAIMS_PAUSED_NOTICE, type ContainerItem } from '@/pages/VortexClaim'
 
-const VORTEX_TOKEN_ADDRESS = '0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9'
+import { VORTEX_TOKEN_ADDRESS } from '@/config/contracts'
 import { DYNAMO_MCP_URL as MCP_URL } from '@/config/platform-env'
 
 const TIERS = [

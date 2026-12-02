@@ -28,6 +28,14 @@ export function jsonSafeScore(value: number | undefined): number | string {
   return value
 }
 
+/** Text for a score that may be the divine +∞. `Infinity` is shown as ∞. */
+export function formatDivineScore(value: number | string | null | undefined, digits = 2): string {
+  if (value === Number.POSITIVE_INFINITY || value === '∞') return '∞'
+  if (value === Number.NEGATIVE_INFINITY || value === '-∞') return '-∞'
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+  return value.toExponential(digits)
+}
+
 /**
  * Human-frame display proxy. A finite number for a screen.
  * Not S_L, and not evidence about the divine frame.
