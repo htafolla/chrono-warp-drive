@@ -462,6 +462,8 @@ Scales on the way to Solidity: scores `× 1e18` and round; the mis-filed “xray
 
 Mainnet address named by the seed audit and the June 2026 reflection: `0xCB418F081D4fDAD6B2b17027294865B26cb26855` on Base (chain 8453). The contract source in the repo is the registry logic, not a statement that this file’s bytecode is that address. Check the deploy script before asserting equality.
 
+Update 2026-12-02: `0xCB418F081D4fDAD6B2b17027294865B26cb26855` is now the legacy registry, kept as read-only history. The current registry is `0xd078f53e5EE578CE1c2Bc04209a6d29448358f91` (chained `storeContainer`, selector `0xb6e98127`, hash checked on chain) with VortexTokenV41 at `0x7ab38D352A21d8c3B57d440BbC14d72707f463bd`. The legacy token is `0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9`.
+
 ---
 
 ## 11. Ambient field

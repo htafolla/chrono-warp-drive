@@ -43,6 +43,8 @@ The lean branch annotates every Codex file with a “what is proved” banner an
 
 Mainnet registry named in the reflections and the seed audit: `0xCB418F081D4fDAD6B2b17027294865B26cb26855` on Base. Audit counts at the time of the note: 786 seed, 52 real, 94 unknown, 932 total.
 
+Update 2026-12-02: that address is now the legacy registry, kept as read-only history (933 containers). The current registry is `0xd078f53e5EE578CE1c2Bc04209a6d29448358f91` and the current token is VortexTokenV41 `0x7ab38D352A21d8c3B57d440BbC14d72707f463bd`; the legacy token is `0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9`. Proof transactions are in `docs/DYNAMO-CURRENT-STATE.md`.
+
 Open for Block 2: live φ, live TDF scale, which modulus and which Kuramoto shipped, which NOAA couplings exist, gematria of `"42"`, sign of `harmPotential`, neural-absent weights, container schema.
 
 ### Block 2 — engine

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChainExecutor, RegistryContainer } from '../../mcp/lib/chainPort'
 import type { ContainerVortex } from '../../mcp/lib/temporalContainer'
 import { ambientField } from '../../mcp/lib/ambientField.js'
-import { containersKey, mintBacklogKey, mintBacklogDeadKey, mintBacklogLockKey, mintPendingKey, mintPresendKey, mintSendPrefix, REGISTRY_ADDRESS, VORTEX_TOKEN_ADDRESS } from '../../mcp/lib/chainAddresses'
+import { containersKey, mintBacklogKey, mintBacklogDeadKey, mintBacklogLockKey, mintPendingKey, mintPresendKey, mintSendPrefix, vortexRegisteredKey, LEGACY_REGISTRY_ADDRESS, REGISTRY_ADDRESS, VORTEX_TOKEN_ADDRESS } from '../../mcp/lib/chainAddresses'
 import { clearRedisClientForTests, setRedisClientForTests } from '../../mcp/redisTestHooks'
 
 const realSetTimeout = globalThis.setTimeout.bind(globalThis)
@@ -282,6 +282,7 @@ class StubChain implements ChainExecutor {
 class MemoryRedis {
   lists = new Map<string, string[]>()
   hashes = new Map<string, Record<string, string>>()
+  sets = new Map<string, Set<string>>()
   lockRefreshes = 0
   private kv = new Map<string, { value: string; expiresAt: number | null }>()
 
@@ -568,6 +569,27 @@ class MemoryRedis {
     return 1
   }
 
+  async sadd(key: string, ...members: string[]): Promise<number> {
+    const set = this.sets.get(key) ?? new Set<string>()
+    let added = 0
+    for (const member of members) {
+      if (!set.has(member)) {
+        set.add(member)
+        added += 1
+      }
+    }
+    this.sets.set(key, set)
+    return added
+  }
+
+  async smembers(key: string): Promise<string[]> {
+    return [...(this.sets.get(key) ?? [])]
+  }
+
+  async scard(key: string): Promise<number> {
+    return this.sets.get(key)?.size ?? 0
+  }
+
   multi(): MemoryRedisMulti {
     return new MemoryRedisMulti(this)
   }
@@ -590,6 +612,11 @@ class MemoryRedisMulti {
 
   ltrim(key: string, start: number, end: number): this {
     this.ops.push(() => this.redis.ltrim(key, start, end))
+    return this
+  }
+
+  sadd(key: string, ...members: string[]): this {
+    this.ops.push(() => this.redis.sadd(key, ...members))
     return this
   }
 
@@ -3335,6 +3362,33 @@ function pinVerdict(verdict: 'PASS' | 'REJECT') {
 }
 
 describe('govern_with_solar agent persist', () => {
+  it('marks a persisted container as inRegistry on this registry, and not on the legacy set', async () => {
+    const redis = new MemoryRedis()
+    setRedisClientForTests(redis)
+    const spy = pinVerdict('PASS')
+    try {
+      const saved = await postJson('/govern_with_solar', {
+        proposal: 'Operator persist marks the container as registered',
+        persistToChain: true,
+        sunNeuralEmbedding: [0.2],
+      }, authHeader())
+      expect(saved.status).toBe(200)
+      const id = String((saved.json.temporalContainer as { containerId?: string }).containerId).toLowerCase()
+      expect(id).toMatch(/^0x[0-9a-f]{64}$/)
+      await flushTicks()
+
+      expect(await redis.smembers(vortexRegisteredKey(REGISTRY_ADDRESS))).toContain(id)
+      expect(await redis.smembers(vortexRegisteredKey(LEGACY_REGISTRY_ADDRESS))).not.toContain(id)
+
+      const res = await app.request('/vortex/statuses')
+      const body = await res.json() as { statuses: Record<string, { inRegistry: boolean }> }
+      const status = Object.entries(body.statuses).find(([key]) => key.toLowerCase() === id)?.[1]
+      expect(status?.inRegistry).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('returns 401 when persistToChain has no operator key and no x402 payment', async () => {
     const denied = await postJson('/govern_with_solar', {
       persistToChain: true,

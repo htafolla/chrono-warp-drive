@@ -14,6 +14,31 @@ It is **not** a theoretical cosmology engine. It is a production system deployed
 - **Frontend:** `https://dynamo.rippel.ai`
 - **Docs:** `https://dynamo-docs.vercel.app`
 
+## Contracts (Base mainnet, chain 8453)
+
+Redeployed on 2026-12-02. The server and the UI use the current pair below. The legacy pair stays on chain as read-only history.
+
+| Role | Address | Status |
+|------|---------|--------|
+| TemporalContainerRegistry (chained `storeContainer`, selector `0xb6e98127`) | [`0xd078f53e5EE578CE1c2Bc04209a6d29448358f91`](https://basescan.org/address/0xd078f53e5EE578CE1c2Bc04209a6d29448358f91) | **Current** |
+| VortexTokenV41 (VRTX) | [`0x7ab38D352A21d8c3B57d440BbC14d72707f463bd`](https://basescan.org/address/0x7ab38D352A21d8c3B57d440BbC14d72707f463bd) | **Current**, bound to the current registry |
+| Registry, first mainnet deploy (selector `0x7e789762`) | [`0xCB418F081D4fDAD6B2b17027294865B26cb26855`](https://basescan.org/address/0xCB418F081D4fDAD6B2b17027294865B26cb26855) | Legacy, read-only history (933 containers) |
+| VortexToken bound to that registry | [`0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9`](https://basescan.org/address/0x7E410f102Cc7320fd8B9601637f5A67AfDF40cF9) | Legacy, read-only history (56 VRTX) |
+| VortexToken v1 | [`0x6cf3Dd84BE2b688b28d515B93b44FA15A191e70C`](https://basescan.org/address/0x6cf3Dd84BE2b688b28d515B93b44FA15A191e70C) | Unused. The old deploy script picked this token by mistake; the server mints on V41. |
+
+The current registry recomputes and checks the container hash on chain. Deployer and vortex treasury: [`0xd45CcF98D6db5A36E7CdD10ffae0b685BF27CE43`](https://basescan.org/address/0xd45CcF98D6db5A36E7CdD10ffae0b685BF27CE43), which holds the admin and minter roles on V41. Redis state is keyed by contract: the legacy contracts keep the un-suffixed keys and every other address gets `:<lowercase address>`.
+
+Proof of the redeploy:
+
+| Step | Transaction |
+|------|-------------|
+| Registry deployed | [`0xe05c8a26e153c85c1f7249a1feebb25baf05cc6a0c8d675322cd6f286cac0e8f`](https://basescan.org/tx/0xe05c8a26e153c85c1f7249a1feebb25baf05cc6a0c8d675322cd6f286cac0e8f) |
+| VortexTokenV41 deployed | [`0x48a9a40aeac0fcaa690dde2b1f4186ca3958f9e670598cbca27f73c7c47f165c`](https://basescan.org/tx/0x48a9a40aeac0fcaa690dde2b1f4186ca3958f9e670598cbca27f73c7c47f165c) |
+| Test container stored (container `0xaf92b714a98c96b1e4c2aea50bf4b25a4183cde5a29d3d22968277f3b6f67dc6`) | [`0x331bf7ebcb8a4ce0d3c100ba1e01cf563b7328ffda7df9bcba4377a4411795e4`](https://basescan.org/tx/0x331bf7ebcb8a4ce0d3c100ba1e01cf563b7328ffda7df9bcba4377a4411795e4) |
+| VRTX #1 minted for that container | [`0x13557927a534dc5075a784b4fb9d923e1c39d474b09ecc6c4c15a600c943333f`](https://basescan.org/tx/0x13557927a534dc5075a784b4fb9d923e1c39d474b09ecc6c4c15a600c943333f) |
+
+After the test the current registry has `containerCount` 1 and V41 has `totalSupply` 1. The legacy registry still reports 933 containers and the legacy token 56.
+
 ## How It Works
 
 ```
@@ -224,7 +249,7 @@ Audit trail: `GovernanceResult.moralOverride` = `'rejected_critical'` | `'downgr
 
 `mcp/lib/containerDigest.ts` is the one digest implementation. `mcp/lib/temporalContainer.ts` and `src/lib/temporalContainer.ts` both call it, and the bytes match `TemporalContainerRegistry.computeContainerHash` on a registry that recomputes the digest. A record minted before the link was committed is still SHA-256 of the old JSON object, and `verifyContainerRecord` accepts that digest as scheme `legacy`.
 
-On-chain persist reads `latestContainerHash` from the registry and commits the new digest to that head. A container that was saved only in Redis does not move the on-chain head. The registry at `0xCB418F081D4fDAD6B2b17027294865B26cb26855` was deployed without `_photonOverlay` on `storeContainer` and without `PHOTON_FACTOR_SCALED`. Sending the newer calldata uses a different function selector, the call reverts, and storage stays as it was. Until that registry is redeployed, the client looks for `PHOTON_FACTOR_SCALED`. When the getter is missing it encodes the deployed signature and does not recompute the link.
+On-chain persist reads `latestContainerHash` from the registry and commits the new digest to that head. A container that was saved only in Redis does not move the on-chain head. The legacy registry at `0xCB418F081D4fDAD6B2b17027294865B26cb26855` was deployed without `_photonOverlay` on `storeContainer` and without `PHOTON_FACTOR_SCALED`, so newer calldata (a different function selector) reverts there. It was replaced on 2026-12-02 by the registry at `0xd078f53e5EE578CE1c2Bc04209a6d29448358f91` (see Contracts above), which has the chained `storeContainer` and checks the hash on chain. The legacy registry stays as read-only history.
 
 - `governanceToContainer()` — converts `EnhancedGovernanceDecision` into `ContainerVortex`
 - `containerToContractParams()` — formats container for on-chain submission

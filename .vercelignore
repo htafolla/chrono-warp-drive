@@ -1,10 +1,34 @@
+# Never upload secrets or local env files, at any depth.
+.env
+.env.*
+*.pem
+*.key
+
 node_modules
 dist
 .git
-mcp
 .strray
 .opencode
 docs/reflections
 scripts
 *.test.ts
 *.test.tsx
+
+# The UI imports mcp/lib/containerDigest and mcp/lib/looseContract (see
+# src/lib/temporalContainer.ts and src/pages/VortexClaim.tsx), so mcp/lib must
+# ship. Everything else in mcp/ is the Railway server and stays out.
+/mcp/*.ts
+/mcp/*.json
+/mcp/*.toml
+/mcp/*.lock
+/mcp/Dockerfile
+/mcp/data
+/mcp/docs
+/mcp/scripts
+/mcp/types
+
+# Foundry output and dependencies are not part of the UI build.
+/contracts/lib
+/contracts/out
+/contracts/cache
+/contracts/broadcast
