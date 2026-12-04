@@ -2161,6 +2161,15 @@ app.post('/govern_with_solar', async (c: Context) => {
       return c.json({ success: false, error: 'Dynamo verdict is missing a field' }, 502)
     }
     const resonanceScore = JSON.stringify(result.resonanceScore)
+    if (recommendation !== 'PASS') {
+      return c.json({
+        success: true,
+        recommendation,
+        resonanceScore: result.resonanceScore,
+        evaluatedAt: result.evaluatedAt,
+        proposal: governedProposal,
+      })
+    }
     const prepared = await prepareRegistryStore(result, governedProposal)
     const citation = prepared.citation
     const stored = storedResult(receiptRequest.repo, receiptRequest.report, recommendation, citation)
