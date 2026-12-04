@@ -116,18 +116,17 @@ trait DirectoryOps {
 #[allow(dead_code)]
 #[ext_contract(ext_receipt)]
 trait ReceiptOps {
-    fn get_receipt(&self, mailbox: AccountId, job_id: u64) -> Option<ReceiptView>;
+    fn get_job_proof(&self, mailbox: AccountId, job_id: u64) -> Option<JobProofView>;
 }
 
 #[near(serializers = [json])]
 #[derive(Clone)]
-struct ReceiptView {
-    writer: AccountId,
+struct JobProofView {
+    container_id: String,
+    container_hash: String,
     result_hash: String,
     verdict: String,
-    citation: String,
-    proposal_hash: String,
-    stored_at: u64,
+    creator: AccountId,
 }
 
 #[near]
@@ -284,7 +283,7 @@ impl Mailbox {
         let receipt = self.receipt_contract.clone();
         ext_receipt::ext(receipt)
             .with_static_gas(GAS_RECEIPT)
-            .get_receipt(env::current_account_id(), id)
+            .get_job_proof(env::current_account_id(), id)
             .then(
                 Self::ext(env::current_account_id())
                     .with_static_gas(GAS_ON_RECEIPT)
@@ -299,7 +298,7 @@ impl Mailbox {
             PromiseResult::Successful(bytes) => bytes,
             _ => env::panic_str("receipt was not read"),
         };
-        let row = near_sdk::serde_json::from_slice::<Option<ReceiptView>>(&bytes)
+        let row = near_sdk::serde_json::from_slice::<Option<JobProofView>>(&bytes)
             .ok()
             .flatten()
             .unwrap_or_else(|| env::panic_str("receipt is missing"));
@@ -819,14 +818,15 @@ fn checked_party(network: &str, here: &str, escrow: &AccountId, party: &AccountI
     party.clone()
 }
 
-fn receipt_matches(row: &ReceiptView, result: &str, judge: &AccountId) -> Result<(), &'static str> {
-    if &row.writer != judge {
+fn receipt_matches(row: &JobProofView, result: &str, judge: &AccountId) -> Result<(), &'static str> {
+    if &row.creator != judge {
         return Err("writer is not pinned");
     }
     if row.result_hash != hex_sha(result.as_bytes()) {
         return Err("result hash does not match");
     }
-    let line = format!("Dynamo {}. Citation {}.", row.verdict, row.citation);
+    let bare = row.container_hash.trim_start_matches("0x");
+    let line = format!("Dynamo {}. Citation {}.", row.verdict, bare);
     if !result.ends_with(&line) {
         return Err("verdict does not match");
     }
@@ -1175,14 +1175,13 @@ mod tests {
     use near_sdk::test_utils::VMContextBuilder;
     use near_sdk::testing_env;
 
-    fn row(result: &str, writer: &str, verdict: &str) -> ReceiptView {
-        ReceiptView {
-            writer: writer.parse().unwrap(),
+    fn row(result: &str, writer: &str, verdict: &str) -> JobProofView {
+        JobProofView {
+            creator: writer.parse().unwrap(),
             result_hash: hex_sha(result.as_bytes()),
             verdict: verdict.to_string(),
-            citation: "ab".repeat(32),
-            proposal_hash: hex_sha(b"proposal"),
-            stored_at: 1,
+            container_hash: format!("0x{}", "ab".repeat(32)),
+            container_id: format!("0x{}", "cd".repeat(32)),
         }
     }
 

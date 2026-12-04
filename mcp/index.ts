@@ -10,10 +10,9 @@ import { privateKeyToAccount } from 'viem/accounts'
 import { publish, subscribe, getRedisClient } from './pubsub'
 import { createGovernanceRouter, evaluateGovernance } from './governance'
 import { dynamoSolarGovernance, getPublicFeed, getHistory, getHistoryStats } from './lib/dynamoSolarGovernance.js'
-import { broadcastStore } from './nearBroadcast.js'
+import { prepareRegistryStore, sendRegistryStore } from './registryStore.js'
 import {
   authorizeBearer,
-  citationOf,
   judgedProposal,
   PUBLIC_GOVERN_PER_MINUTE,
   readNearReceipt,
@@ -2162,26 +2161,18 @@ app.post('/govern_with_solar', async (c: Context) => {
       return c.json({ success: false, error: 'Dynamo verdict is missing a field' }, 502)
     }
     const resonanceScore = JSON.stringify(result.resonanceScore)
-    const citation = citationOf({
-      recommendation,
-      resonanceScore,
-      evaluatedAt: result.evaluatedAt,
-      proposal: governedProposal,
-    })
+    const prepared = await prepareRegistryStore(result, governedProposal)
+    const citation = prepared.citation
     const stored = storedResult(receiptRequest.repo, receiptRequest.report, recommendation, citation)
     if (stored.proposal !== governedProposal) {
       return c.json({ success: false, error: 'proposal does not match the report' }, 500)
     }
     try {
-      const txHash = await broadcastStore({
+      const txHash = await sendRegistryStore(prepared, {
         mailbox: receiptRequest.mailbox,
         jobId: receiptRequest.jobId,
         result: stored.result,
-        verdict: recommendation,
-        resonanceJson: resonanceScore,
-        evaluatedAt: result.evaluatedAt,
         proposal: governedProposal,
-        citation,
       })
       return c.json({
         success: true,

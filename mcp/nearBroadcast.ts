@@ -82,12 +82,18 @@ export function signedTxBytes(tx: Buffer, signature: Buffer): Buffer {
   return Buffer.concat([tx, Buffer.from([0]), signature])
 }
 
-export async function broadcastStore(args: StoreArgs, env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<string> {
+export async function broadcastStore(
+  args: StoreArgs,
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = fetch,
+  call?: { contract: string; method: string; gas: bigint; args: Record<string, unknown> },
+): Promise<string> {
   const cfg = receiptEnv(env)
+  if (call) cfg.contract = call.contract
   const { seed, publicKey } = decodeNearSecret(cfg.secretKey)
   const viewed = await viewKey(fetchImpl, cfg.rpc, cfg.writer, publicKey)
   const nonce = viewed.nonce + 1n
-  const argsJson = Buffer.from(JSON.stringify({
+  const argsJson = Buffer.from(JSON.stringify(call?.args ?? {
     mailbox: args.mailbox,
     job_id: args.jobId,
     result: args.result,
@@ -103,9 +109,9 @@ export async function broadcastStore(args: StoreArgs, env: NodeJS.ProcessEnv = p
     nonce,
     receiverId: cfg.contract,
     blockHash: viewed.blockHash,
-    method: 'store',
+    method: call?.method ?? 'store',
     args: argsJson,
-    gas: 50_000_000_000_000n,
+    gas: call?.gas ?? 50_000_000_000_000n,
   })
   const signature = signTransaction(seed, tx)
   const body = signedTxBytes(tx, signature).toString('base64')
