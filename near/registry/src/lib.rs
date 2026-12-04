@@ -535,6 +535,37 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "result is not the judged proposal")]
+    fn a_spliced_result_is_rejected() {
+        let mut reg = registry();
+        at("writer.testnet", 20_000_000_000);
+        let container_id = hex_hash(format!("{PROPOSAL}1700000000").as_bytes());
+        let proposal = "Scout security report for expressjs/cors.";
+        let bare = EXPECTED.trim_start_matches("0x");
+        let spliced = format!("{proposal}\nextra\nDynamo REJECT. Citation {bare}.");
+        reg.store_for_job(
+            id("shop.testnet"), 1, spliced, proposal.into(), container_id, 1_700_000_000,
+            PROPOSAL.into(), solar(), resonance("REJECT"), moral(), "hammer".into(), EXPECTED.into(), "agent".into(),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "verdict does not match")]
+    fn a_second_store_cannot_change_the_verdict() {
+        let mut reg = registry();
+        store_reject(&mut reg);
+        at("writer.testnet", 40_000_000_000);
+        let container_id = hex_hash(format!("{PROPOSAL}1700000000").as_bytes());
+        let proposal = "Scout security report for expressjs/cors.";
+        let bare = EXPECTED.trim_start_matches("0x");
+        let result = format!("{proposal}\n\nDynamo PASS. Citation {bare}.");
+        reg.store_for_job(
+            id("shop.testnet"), 7, result, proposal.into(), container_id, 1_700_000_000,
+            PROPOSAL.into(), solar(), resonance("PASS"), moral(), "hammer".into(), EXPECTED.into(), "agent".into(),
+        );
+    }
+
+    #[test]
     fn the_second_container_links_to_the_first_hash() {
         let mut reg = registry();
         store_reject(&mut reg);
