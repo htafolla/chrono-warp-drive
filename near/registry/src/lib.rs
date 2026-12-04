@@ -158,11 +158,10 @@ impl TemporalContainerRegistry {
     ) -> String {
         require!(result.len() <= 280 && !result.is_empty(), "bad result");
         require!(hex_hash(proposal.as_bytes()) == normalize_hash(&proposal_hash), "proposal hash does not match");
-        require!(result.starts_with(&proposal), "result is not the judged proposal");
         let verdict = resonance_profile.verdict.clone();
         let bare = container_hash.trim_start_matches("0x");
-        let line = format!("Dynamo {verdict}. Citation {bare}.");
-        require!(result.ends_with(&line), "result line does not match");
+        let expected_result = format!("{proposal}\n\nDynamo {verdict}. Citation {bare}.");
+        require!(result == expected_result, "result is not the judged proposal");
         let stored = self.store(
             Some((mailbox.clone(), job_id, result)),
             container_id,
@@ -258,20 +257,20 @@ impl TemporalContainerRegistry {
         let expected_id = hex_hash(format!("{proposal_hash}{timestamp}").as_bytes());
         require!(container_id == expected_id, "container id does not match");
         let photon = u256_word(PHOTON_FACTOR_SCALED.to_string());
-        let previous = self.latest_container_hash.clone();
-        let new_container = !self.containers.contains_key(&container_id);
-        if new_container {
-            let expected_hash = chained_hash(
-                &proposal_hash,
-                timestamp,
-                &resonance_profile.full_box_7d_composite,
-                &resonance_profile.gematria_resonance,
-                &moral_overlay.trinitarium_moral_score,
-                &moral_overlay.trinitarium_gematria_fusion,
-                &photon,
-                &previous,
-            );
-            require!(container_hash == expected_hash, "container hash does not match");
+        let previous = self.containers.get(&container_id).map(|row| row.previous_container_hash.clone()).unwrap_or_else(|| self.latest_container_hash.clone());
+        let expected_hash = chained_hash(
+            &proposal_hash,
+            timestamp,
+            &resonance_profile.full_box_7d_composite,
+            &resonance_profile.gematria_resonance,
+            &moral_overlay.trinitarium_moral_score,
+            &moral_overlay.trinitarium_gematria_fusion,
+            &photon,
+            &previous,
+        );
+        require!(container_hash == expected_hash, "container hash does not match");
+        if let Some(existing) = self.containers.get(&container_id) {
+            require!(existing.resonance_profile.verdict == resonance_profile.verdict, "verdict does not match");
         }
         let new_container = !self.containers.contains_key(&container_id);
         let new_job = job.as_ref().is_some_and(|(mailbox, job_id, _)| !self.jobs.contains_key(&job_key(mailbox, *job_id)));
