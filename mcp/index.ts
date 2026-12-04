@@ -10,6 +10,18 @@ import { privateKeyToAccount } from 'viem/accounts'
 import { publish, subscribe, getRedisClient } from './pubsub'
 import { createGovernanceRouter, evaluateGovernance } from './governance'
 import { dynamoSolarGovernance, getPublicFeed, getHistory, getHistoryStats } from './lib/dynamoSolarGovernance.js'
+import { prepareRegistryStore, sendRegistryStore } from './registryStore.js'
+import {
+  authorizeBearer,
+  judgedProposal,
+  PUBLIC_GOVERN_PER_MINUTE,
+  readNearReceipt,
+  RECEIPT_PER_MINUTE,
+  publicGovernWindow,
+  receiptWriteWindow,
+  storedResult,
+  type NearReceiptRequest,
+} from './nearReceipt.js'
 import { historyBackupResponse, historyMigrateResponse } from './lib/historyHttp.js'
 import { isStructuredProposal, extractProposalText } from './lib/structuredProposal.js'
 import { ambientField } from './lib/ambientField.js'
@@ -2025,7 +2037,7 @@ app.post('/govern_with_solar/paid-unfulfilled', async (c: Context) => {
 
 app.post('/govern_with_solar', async (c: Context) => {
   const body = await c.req.json()
-  const persistToChain = body.persistToChain === true
+  const persistToChain = body.persistToChain === true && (body.nearReceipt == null)
   const rawProposal = body.proposal ?? body.structuredProposal
   if (!rawProposal || (typeof rawProposal === 'string' && !rawProposal.trim())) {
     return c.json({ success: false, error: 'proposal or structuredProposal required' }, 400)
@@ -2045,6 +2057,30 @@ app.post('/govern_with_solar', async (c: Context) => {
     return c.json({ success: false, error: 'proposal text cannot be empty' }, 400)
   }
   const proposalSource = structuredInput?.source || 'human'
+  let governedProposal = proposalText
+  let receiptRequest: NearReceiptRequest | null = null
+  if (process.env.VITEST !== 'true' && !publicGovernWindow.take(Date.now(), PUBLIC_GOVERN_PER_MINUTE)) {
+    return c.json({ success: false, error: 'Rate-limited' }, 429)
+  }
+  if (body.nearReceipt != null) {
+    const auth = authorizeBearer(c.req.header('authorization'), process.env.DYNAMO_RECEIPT_KEY)
+    if (auth === 'missing') return c.json({ success: false, error: 'Receipt key is not configured' }, 503)
+    if (auth === 'unauthorized') return c.json({ success: false, error: 'Unauthorized' }, 401)
+    if (!receiptWriteWindow.take(Date.now(), RECEIPT_PER_MINUTE)) {
+      return c.json({ success: false, error: 'Rate-limited' }, 429)
+    }
+    try {
+      receiptRequest = readNearReceipt(body.nearReceipt)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'bad nearReceipt'
+      return c.json({ success: false, error: message }, 400)
+    }
+    if (!receiptRequest) return c.json({ success: false, error: 'nearReceipt is required' }, 400)
+    governedProposal = judgedProposal(receiptRequest.repo, receiptRequest.report)
+    if (governedProposal.trim().length < 10) {
+      return c.json({ success: false, error: 'proposal text cannot be empty' }, 400)
+    }
+  }
   // Auth comes after validation so a 400 does not start the persist cooldown.
   // The registry has no public apiKey/DID verify, so agents pay x402 exact USDC on Base.
   let persistSigningKey: string | null = null
@@ -2114,7 +2150,54 @@ app.post('/govern_with_solar', async (c: Context) => {
   } catch (err) {
     return c.json({ success: false, error: err instanceof Error ? err.message : 'invalid timestamp' }, 400)
   }
-  const result = await dynamoSolarGovernance.enhanceGovernanceDecision(proposalText, body.baseVoteWeight ?? 1.0, body.sharePublicly === true, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs)
+  const result = await dynamoSolarGovernance.enhanceGovernanceDecision(governedProposal, body.baseVoteWeight ?? 1.0, body.sharePublicly === true, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs)
+
+  if (receiptRequest) {
+    const recommendation = result.recommendation
+    if (recommendation !== 'PASS' && recommendation !== 'NEEDS_REVISION' && recommendation !== 'REJECT') {
+      return c.json({ success: false, error: 'Dynamo returned no verdict' }, 502)
+    }
+    if (typeof result.resonanceScore !== 'number' || typeof result.evaluatedAt !== 'string' || !result.evaluatedAt) {
+      return c.json({ success: false, error: 'Dynamo verdict is missing a field' }, 502)
+    }
+    const resonanceScore = JSON.stringify(result.resonanceScore)
+    if (recommendation !== 'PASS') {
+      return c.json({
+        success: true,
+        recommendation,
+        resonanceScore: result.resonanceScore,
+        evaluatedAt: result.evaluatedAt,
+        proposal: governedProposal,
+      })
+    }
+    const prepared = await prepareRegistryStore(result, governedProposal)
+    const citation = prepared.citation
+    const stored = storedResult(receiptRequest.repo, receiptRequest.report, recommendation, citation)
+    if (stored.proposal !== governedProposal) {
+      return c.json({ success: false, error: 'proposal does not match the report' }, 500)
+    }
+    try {
+      const txHash = await sendRegistryStore(prepared, {
+        mailbox: receiptRequest.mailbox,
+        jobId: receiptRequest.jobId,
+        result: stored.result,
+        proposal: governedProposal,
+      })
+      return c.json({
+        success: true,
+        recommendation,
+        resonanceScore: result.resonanceScore,
+        evaluatedAt: result.evaluatedAt,
+        proposal: governedProposal,
+        citation,
+        result: stored.result,
+        nearReceipt: { txHash },
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'receipt store failed'
+      return c.json({ success: false, error: message }, 502)
+    }
+  }
 
   if (persistToChain) {
     // Cooldown is checked after governance so the response still includes the result.

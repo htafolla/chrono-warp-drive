@@ -1,0 +1,20 @@
+[package]
+name = "temporal-container-registry"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "NEAR port of TemporalContainerRegistry. The writer check is the addition."
+
+[dependencies]
+near-sdk = { version = "=5.7.0", features = ["unit-testing"] }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+overflow-checks = true
