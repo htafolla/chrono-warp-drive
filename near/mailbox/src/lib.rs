@@ -822,7 +822,8 @@ fn receipt_matches(row: &JobProofView, result: &str, judge: &AccountId) -> Resul
     if &row.creator != judge {
         return Err("writer is not pinned");
     }
-    if row.result_hash != hex_sha(result.as_bytes()) {
+    let stored_hash = row.result_hash.trim_start_matches("0x");
+    if stored_hash != hex_sha(result.as_bytes()) {
         return Err("result hash does not match");
     }
     let bare = row.container_hash.trim_start_matches("0x");
@@ -1192,6 +1193,9 @@ mod tests {
         let result = "Scout security report for expressjs/cors.\n\nDynamo REJECT. Citation abababababababababababababababababababababababababababababababab.";
         let seen = row(result, "judge.testnet", "REJECT");
         assert!(receipt_matches(&seen, result, &"judge.testnet".parse().unwrap()).is_ok());
+        let mut prefixed = seen.clone();
+        prefixed.result_hash = format!("0x{}", seen.result_hash);
+        assert!(receipt_matches(&prefixed, result, &"judge.testnet".parse().unwrap()).is_ok());
     }
 
     #[test]

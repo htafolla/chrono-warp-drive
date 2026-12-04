@@ -132,7 +132,11 @@ export async function broadcastStore(
   const parsed = JSON.parse(text) as { result?: { transaction?: { hash?: string }; status?: { Failure?: unknown; SuccessValue?: string } }; error?: { message?: string } }
   if (parsed.error) throw new Error(parsed.error.message || 'receipt broadcast failed')
   const failure = parsed.result?.status?.Failure
-  if (failure) throw new Error('receipt store failed')
+  if (failure) {
+    const detail = JSON.stringify(failure)
+    const panic = detail.match(/Smart contract panicked: ([^"]+)/)
+    throw new Error(panic ? panic[1].slice(0, 180) : 'receipt store failed')
+  }
   const hash = parsed.result?.transaction?.hash
   if (!hash) throw new Error('receipt broadcast returned no hash')
   return hash
