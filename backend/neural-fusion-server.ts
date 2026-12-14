@@ -156,7 +156,7 @@ app.post('/process-spectrum', async (req, res) => {
         wavelengths,
         intensities: fluxes,
         granularity: wavelengths.length,
-        source: 'STELLAR_LIBRARY',
+        source: 'user-upload',
       },
       temporalPhases: [0.1, 0.5, 0.9],
       isotopeFactor: PHI,

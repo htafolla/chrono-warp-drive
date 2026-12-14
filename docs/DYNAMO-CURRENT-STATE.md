@@ -162,7 +162,7 @@ The three compressed physical dimensions (proximity, vortex, sync) contribute ~0
 
 ### Files
 
-- `mcp/lib/wavePropagation.ts` — Canonical: `computeWaveResonance()`, `computeHybridResonance()`, `computeFullBoxResonance()` (7D), `textToEmbedding16()`, `tdfToEmbedding16()`
+- `mcp/lib/wavePropagation.ts` — Canonical: `computeWaveResonance()`, `computeHybridResonance()`, `computeFullBoxResonance()` (7D), `textToEmbedding16()`, `sentenceToEmbedding16()`. `tdfToEmbedding16` is not exported.
 - `mcp/lib/gematriaEngine.ts` — Canonical: `computeGematria()`, `computeGematriaResonance()` (density-normalized), `computeGematriaVortex()`
 - `src/lib/wavePropagation.ts` — Frontend mirror
 - `mcp/scripts/test-wave-propagation.ts` — A/B test harness

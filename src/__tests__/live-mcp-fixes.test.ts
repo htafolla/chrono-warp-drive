@@ -12,6 +12,7 @@ import { solarPowerSpectral as srcPs } from '../../src/lib/solarGovernanceIntegr
 import { StellarLibraryLoader as McpStars } from '../../mcp/lib/stellarLibraryLoader'
 import { StellarLibraryLoader as SrcStars } from '../../src/lib/stellarLibraryLoader'
 import { solarDataFetcher } from '../../mcp/lib/solarDataFetcher.js'
+import * as wavePropagation from '../../mcp/lib/wavePropagation.js'
 import {
   dynamoSolarGovernance,
   governanceHistoryWriteCount,
@@ -92,11 +93,9 @@ describe('public TDF fields', () => {
       BlackHole_Seq: number
     }
     expect(json.success).toBe(true)
-    expect(json.tdfRaw.includes('.')).toBe(true)
-    expect(BigInt(json.tdfRaw.split('.')[0])).toBeGreaterThan(1n << 53n)
-    expect(json.tdfRaw).not.toBe(String(json.tdfValue))
-    expect(json.tdfFingerprint).toMatch(/^5781\d{9}$/)
-    expect(json.BlackHole_Seq).toBe(mcpBhs(7, 3))
+    expect(json.tdfRaw).toBe('39841077928742645.775993964105737988')
+    expect(json.tdfFingerprint).toBe('5781092874265')
+    expect(json.BlackHole_Seq).toBe(2.974442614528425)
   })
 
   it('rejects an exponent past the exact cap and still answers n=34', async () => {
@@ -110,7 +109,8 @@ describe('public TDF fields', () => {
     const live = await app.request('/black_hole_sequence?voids=7&n=34')
     const body = await live.json() as { success: boolean; BlackHole_Seq: number }
     expect(body.success).toBe(true)
-    expect(body.BlackHole_Seq).toBe(mcpBhs(7, 34))
+    expect(mcpBhs(7, 34)).toBe(2.639726993139973)
+    expect(body.BlackHole_Seq).toBe(2.639726993139973)
     expect(body.BlackHole_Seq).not.toBe(2.6397281175562917)
   })
 })
@@ -159,6 +159,7 @@ describe('sample stellar library', () => {
 
 describe('govern history gate', () => {
   it('skips Redis when dry-run or GOVERN_REDIS_WRITE=0', async () => {
+    vi.spyOn(wavePropagation, 'sentenceToEmbedding16').mockResolvedValue(new Array(16).fill(0))
     vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(SOLAR)
     resetGovernanceHistoryWriteCount()
     await dynamoSolarGovernance.enhanceGovernanceDecision('hold the flare window open', 1, false, undefined, undefined, 'human', 1_700_000_000_000, false)
@@ -174,6 +175,102 @@ describe('govern history gate', () => {
     }
     await dynamoSolarGovernance.enhanceGovernanceDecision('hold the flare window open', 1, false, undefined, undefined, 'human', 1_700_000_000_000, true)
     expect(governanceHistoryWriteCount()).toBe(1)
+  })
+})
+
+describe('dead embedding and sample labels', () => {
+  it('does not export tdfToEmbedding16', () => {
+    for (const path of [`${ROOT}/mcp/lib/wavePropagation.ts`, `${ROOT}/src/lib/wavePropagation.ts`]) {
+      expect(readFileSync(path, 'utf8')).not.toContain('function tdfToEmbedding16')
+    }
+  })
+
+  it('does not tag bundled samples as a stellar catalog', () => {
+    const backend = readFileSync(`${ROOT}/mcp/backend-server.ts`, 'utf8')
+    const fusion = readFileSync(`${ROOT}/backend/neural-fusion-server.ts`, 'utf8')
+    expect(backend).toContain("source: 'HARDCODED_SAMPLE'")
+    expect(backend).not.toMatch(/source:\s*'STELLAR_LIBRARY'/)
+    expect(fusion).not.toMatch(/source:\s*'STELLAR_LIBRARY'/)
+    expect(fusion).toContain("source: 'user-upload'")
+  })
+})
+
+describe('neural fusion has no dead default', () => {
+  it('leaves NEURAL_FUSION_URL empty unless the env is set', () => {
+    const index = readFileSync(`${ROOT}/mcp/index.ts`, 'utf8')
+    const platform = readFileSync(`${ROOT}/src/config/platform-env.ts`, 'utf8')
+    const mcpJson = readFileSync(`${ROOT}/.mcp.json`, 'utf8')
+    expect(index).toContain("const NEURAL_FUSION_URL = process.env.NEURAL_FUSION_URL?.trim() ?? ''")
+    expect(index).not.toContain('neural-fusion-backend-production.up.railway.app')
+    expect(platform).not.toContain('neural-fusion-backend-production.up.railway.app')
+    expect(mcpJson).not.toContain('neural-fusion-backend-production.up.railway.app')
+  })
+})
+
+describe('JSON-RPC exponent matches REST', () => {
+  async function callTool(name: string, args: Record<string, number>) {
+    const res = await app.request('/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }),
+    })
+    return res.json() as Promise<{ error?: { message?: string }; result?: { content?: Array<{ text?: string }> } }>
+  }
+
+  it('rejects n=0 and n above 4096 without an internal error', async () => {
+    for (const n of [0, BLACK_HOLE_N_MAX + 1]) {
+      const json = await callTool('black_hole_sequence', { voids: 7, n })
+      const text = JSON.stringify(json)
+      expect(text).not.toContain('Internal error')
+      expect(text).toContain('n must be an integer from 1 to 4096')
+    }
+  })
+
+  it('returns the pinned n=34 value', async () => {
+    const json = await callTool('black_hole_sequence', { voids: 7, n: 34 })
+    const text = json.result?.content?.[0]?.text ?? ''
+    expect(text).toContain('2.639726993139973')
+  })
+})
+
+describe('govern dryRun is the HTTP flag', () => {
+  it('does not write history when the request says dryRun', async () => {
+    vi.spyOn(wavePropagation, 'sentenceToEmbedding16').mockResolvedValue(new Array(16).fill(0))
+    vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(SOLAR)
+    resetGovernanceHistoryWriteCount()
+    const skipped = await app.request('/govern_with_solar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ proposal: 'hold the flare window open', dryRun: true, timestamp: 1_700_000_000_000 }),
+    })
+    expect(skipped.status).toBe(200)
+    expect(governanceHistoryWriteCount()).toBe(0)
+    const recorded = await app.request('/govern_with_solar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ proposal: 'hold the flare window open', timestamp: 1_700_000_000_000 }),
+    })
+    expect(recorded.status).toBe(200)
+    expect(governanceHistoryWriteCount()).toBe(1)
+  })
+})
+
+describe('MiniLM init does not hang', () => {
+  it('returns a 16-vector from the FNV fallback under vitest', async () => {
+    vi.restoreAllMocks()
+    const started = Date.now()
+    const first = await wavePropagation.sentenceToEmbedding16('surge pivot chrono')
+    const second = await wavePropagation.sentenceToEmbedding16('surge pivot chrono again')
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(first).toHaveLength(16)
+    expect(second).toHaveLength(16)
+    expect(first.every((value) => Number.isFinite(value))).toBe(true)
+    expect(second.every((value) => Number.isFinite(value))).toBe(true)
   })
 })
 

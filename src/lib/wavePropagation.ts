@@ -73,13 +73,6 @@ function crossCorrelate(a: number[], b: number[], centered = false): number {
   return Math.max(0, Math.min(1, num / Math.sqrt(denA * denB)))
 }
 
-const EMBEDDING_PRIMES = [997, 991, 983, 977, 971, 967, 953, 947, 941, 937, 929, 919, 911, 907, 887, 883]
-
-export function tdfToEmbedding16(tdf: number): number[] {
-  const intPart = Math.abs(Math.floor(tdf))
-  return EMBEDDING_PRIMES.map((p) => (intPart % p) / p)
-}
-
 export function textToEmbedding16(text: string): number[] {
   const emb: number[] = new Array(16).fill(0)
   const cleaned = text.toLowerCase().replace(/[^\w\s]/g, ' ').trim()

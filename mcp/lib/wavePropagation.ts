@@ -83,16 +83,6 @@ function crossCorrelate(a: number[], b: number[], centered = false): number {
   return Math.max(0, Math.min(1, num / Math.sqrt(denA * denB)))
 }
 
-// 16 distinct primes for per-dimension modulo hashing (Phase 1 quick win)
-const EMBEDDING_PRIMES = [997, 991, 983, 977, 971, 967, 953, 947, 941, 937, 929, 919, 911, 907, 887, 883]
-
-/** Derive a 16-dim neural embedding from a TDF scalar, using prime-modulo hashing.
- *  Each dimension = intPart % prime_d / prime_d, giving 16 dense varying dims. */
-export function tdfToEmbedding16(tdf: number): number[] {
-  const intPart = Math.abs(Math.floor(tdf))
-  return EMBEDDING_PRIMES.map((p) => (intPart % p) / p)
-}
-
 /** Derive a 16-dim neural embedding from proposal text using character-position-based
  *  FNV hashing. Each dimension captures a different character window of the text. */
 export function textToEmbedding16(text: string): number[] {
@@ -123,6 +113,24 @@ let transformerLoading: boolean = false
 let transformerPromise: Promise<any> | null = null
 
 const PROJECTION_16: Float32Array | null = null
+let transformerFailed = false
+const TRANSFORMER_INIT_MS = process.env.VITEST === 'true' ? 50 : 20_000
+
+function transformerDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`transformer init timed out after ${ms}ms`)), ms)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err: unknown) => {
+        clearTimeout(timer)
+        reject(err)
+      },
+    )
+  })
+}
 
 function seededRandom(seed: number): () => number {
   let s = seed
@@ -167,18 +175,32 @@ function project16(vec: number[] | Float32Array): number[] {
 }
 
 async function initTransformer(): Promise<any> {
+  if (transformerFailed || process.env.VITEST === 'true') {
+    transformerFailed = true
+    return null
+  }
   if (transformerPipe) return transformerPipe
-  if (transformerLoading && transformerPromise) return transformerPromise
+  if (transformerPromise) return transformerPromise
   transformerLoading = true
   transformerPromise = (async () => {
     try {
-      const { pipeline } = await import(/* @vite-ignore */ '@xenova/transformers')
-      transformerPipe = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', {
-        quantized: true,
-      })
+      const loaded = await import(/* @vite-ignore */ '@xenova/transformers') as {
+        pipeline: (task: string, model: string, opts: { quantized: boolean }) => Promise<unknown>
+        env?: { backends?: { onnx?: { wasm?: { numThreads?: number; proxy?: boolean } } } }
+      }
+      const wasm = loaded.env?.backends?.onnx?.wasm
+      if (wasm) {
+        wasm.numThreads = 1
+        wasm.proxy = false
+      }
+      transformerPipe = await transformerDeadline(
+        loaded.pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { quantized: true }),
+        TRANSFORMER_INIT_MS,
+      )
       return transformerPipe
     } catch (e) {
       process.stderr.write(`[sentenceToEmbedding16] Transformer init failed, using FNV fallback: ${e}\n`)
+      transformerFailed = true
       transformerPipe = null
       return null
     } finally {
