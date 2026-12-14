@@ -369,9 +369,20 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
+const MAX_STORED_SNAPSHOTS = 128
 const snapshotsByHash = new Map<string, SolarProvenance>()
 
 export function rememberSolarSnapshot(provenance: SolarProvenance): void {
+  if (snapshotsByHash.has(provenance.snapshotHash)) return
+  if (snapshotsByHash.size >= MAX_STORED_SNAPSHOTS) {
+    const oldestPinned = [...snapshotsByHash.entries()].find(([, stored]) => stored.pinned)
+    if (oldestPinned) snapshotsByHash.delete(oldestPinned[0])
+    else if (!provenance.pinned) {
+      const oldest = snapshotsByHash.keys().next().value
+      if (oldest) snapshotsByHash.delete(oldest)
+    }
+  }
+  if (snapshotsByHash.size >= MAX_STORED_SNAPSHOTS) return
   snapshotsByHash.set(provenance.snapshotHash, provenance)
 }
 
@@ -398,7 +409,9 @@ export function solarProvenance(data: SolarData, evaluatedAtMs: number): SolarPr
     spectralIndex: data.particles.spectralIndex,
     activityLevel: data.activityLevel,
   }
-  const snapshotHash = createHash('sha256').update(canonicalJson({ values, observationTimes })).digest('hex')
+  // Hash input is canonical JSON of { observationTimes, values } with sorted keys.
+  // Numbers use JSON.stringify, which is JavaScript's shortest round-trip format.
+  const snapshotHash = createHash('sha256').update(canonicalJson({ observationTimes, values })).digest('hex')
   return {
     observationTime,
     emissionTime,
@@ -421,19 +434,28 @@ export class SolarSnapshotRejected extends Error {
   }
 }
 
+function requireObservationTime(label: string, value: string | null | undefined): string | null {
+  if (value == null || value === '') return null
+  if (typeof value !== 'string') throw new SolarSnapshotRejected(`${label} is not a timestamp`)
+  const parsed = Date.parse(value)
+  if (!Number.isFinite(parsed)) throw new SolarSnapshotRejected(`${label} is not a timestamp`)
+  if (parsed > Date.now() + 24 * 60 * 60 * 1000) throw new SolarSnapshotRejected(`${label} is in the future`)
+  return new Date(parsed).toISOString()
+}
+
 export function solarDataFromPin(pin: PinnedSolarSnapshot): SolarData {
   const values = pin.values
   const levels: ActivityLevel[] = ['quiet', 'moderate', 'active', 'storm']
-  if (!values || !Number.isFinite(values.xrayLong) || !Number.isFinite(values.xrayShort) || !Number.isFinite(values.kp) || !Number.isFinite(values.spectralIndex) || !levels.includes(values.activityLevel)) {
-    throw new SolarSnapshotRejected('pinned solar snapshot needs xrayLong, xrayShort, kp, spectralIndex, and activityLevel')
+  if (!values || !Number.isFinite(values.xrayLong) || values.xrayLong < 0 || values.xrayLong > 1e-2 || !Number.isFinite(values.xrayShort) || values.xrayShort < 0 || values.xrayShort > 1e-2 || !Number.isFinite(values.kp) || values.kp < 0 || values.kp > 9 || !Number.isFinite(values.spectralIndex) || values.spectralIndex < -2 || values.spectralIndex > 15 || !levels.includes(values.activityLevel)) {
+    throw new SolarSnapshotRejected('pinned solar snapshot needs a real X-ray flux, kp from 0 to 9, spectralIndex, and activityLevel')
   }
   const observationTimes: SolarObservationTimes = {
-    xray: pin.observationTimes?.xray ?? pin.observationTime ?? null,
-    protons: pin.observationTimes?.protons ?? null,
-    electrons: pin.observationTimes?.electrons ?? null,
-    mag: pin.observationTimes?.mag ?? null,
-    wind: pin.observationTimes?.wind ?? null,
-    kp: pin.observationTimes?.kp ?? null,
+    xray: requireObservationTime('xray time', pin.observationTimes?.xray ?? pin.observationTime),
+    protons: requireObservationTime('proton time', pin.observationTimes?.protons),
+    electrons: requireObservationTime('electron time', pin.observationTimes?.electrons),
+    mag: requireObservationTime('magnetometer time', pin.observationTimes?.mag),
+    wind: requireObservationTime('wind time', pin.observationTimes?.wind),
+    kp: requireObservationTime('kp time', pin.observationTimes?.kp),
   }
   return {
     timestamp: new Date().toISOString(),

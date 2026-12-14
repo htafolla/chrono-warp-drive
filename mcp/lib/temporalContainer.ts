@@ -207,14 +207,15 @@ export function governanceToContainer(
 ): ContainerVortex {
   const timestamp = Math.floor(Date.now() / 1000)
   const proposalHash = hashProposalText(proposalText)
-  const observedMs = decision.solarProvenance?.observationTime
+  const pinned = decision.solarProvenance?.pinned === true || decision.verifyOnly === true
+  const observedMs = !pinned && decision.solarProvenance?.observationTime
     ? Date.parse(decision.solarProvenance.observationTime)
     : Number.NaN
 
   const solarSnapshot: ContainerSolarSnapshot = {
     timestamp: Number.isFinite(observedMs) ? Math.floor(observedMs / 1000) : timestamp,
     activityLevel: decision.solarContext?.solarActivityLevel ?? 'quiet',
-    xrayFlux: decision.solarContext?.xrayLong ?? 0,
+    xrayFlux: pinned ? 0 : (decision.solarContext?.xrayLong ?? 0),
     kpIndex: planetaryKp(decision.solarContext?.kpIndex),
     protonFlux: decision.solarContext?.protonFlux ?? 0,
     magnetometer: decision.solarContext?.magnetometer ?? 0,

@@ -125,6 +125,7 @@ export interface EnhancedGovernanceDecision {
   vortexMessage?: string
   evaluatedAt: string
   evaluatedAtMs: number
+  verifyOnly?: boolean
 }
 
 export interface PublicFeedEntry {
@@ -293,6 +294,7 @@ export class DynamoSolarGovernance {
     pinned?: PinnedSolarSnapshot | { snapshotHash: string },
   ): Promise<EnhancedGovernanceDecision> {
     const clock = resolveTimestampMs(evaluatedAtMs)
+    const verifyOnly = pinned !== undefined
     const solarData = await loadGovernSolar(pinned)
     const solarContext = await solarGovernance.getSolarContextForGovernance(solarData)
 
@@ -438,7 +440,7 @@ export class DynamoSolarGovernance {
     const tagged = `${originalRecommendation} [SOLAR HAMMER: ${finalRec} @ ${(r*100).toFixed(0)}%]`
     const gematriaDec = computeFullGematriaDecomposition(originalRecommendation)
 
-    if (sharePublicly && originalRecommendation.length >= 3) {
+    if (!verifyOnly && sharePublicly && originalRecommendation.length >= 3) {
       const feedEntry: PublicFeedEntry = {
         proposal: originalRecommendation,
         resonanceScore: r,
@@ -547,11 +549,13 @@ export class DynamoSolarGovernance {
       }),
       evaluatedAt: clock.timestamp,
       evaluatedAtMs: clock.timestampMs,
+      verifyOnly,
     }
 
-    // History write is opt-out. dryRun / recordHistory false, or GOVERN_REDIS_WRITE=0, skips Redis.
-    const writeHistory = recordHistory && process.env.GOVERN_REDIS_WRITE !== '0'
-    if (hammer.solarProvenance) rememberSolarSnapshot(hammer.solarProvenance)
+    // A pinned snapshot is a replay check. It is not a live solar reading,
+    // so it does not enter history, the public feed, or the chain.
+    const writeHistory = !verifyOnly && recordHistory && process.env.GOVERN_REDIS_WRITE !== '0'
+    if (!verifyOnly && hammer.solarProvenance) rememberSolarSnapshot(hammer.solarProvenance)
     if (writeHistory) {
       storeInRedis({
         proposal: originalRecommendation,

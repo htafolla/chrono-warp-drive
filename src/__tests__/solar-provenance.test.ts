@@ -2,10 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   MEAN_LIGHT_TIME_SECONDS,
   lookupSolarSnapshot,
+  rememberSolarSnapshot,
   solarDataFetcher,
+  solarDataFromPin,
   solarProvenance,
+  type SolarData,
+  type SolarProvenance,
 } from '../../mcp/lib/solarDataFetcher.js'
-import { dynamoSolarGovernance } from '../../mcp/lib/dynamoSolarGovernance.js'
+import { dynamoSolarGovernance, governanceHistoryWriteCount, resetGovernanceHistoryWriteCount } from '../../mcp/lib/dynamoSolarGovernance.js'
 import { governanceToContainer } from '../../mcp/lib/temporalContainer.js'
 import type { EnhancedGovernanceDecision } from '../../mcp/lib/dynamoSolarGovernance.js'
 import { app } from '../../mcp/index.js'
@@ -20,6 +24,31 @@ const KP = [
   { time_tag: '2026-12-14T17:15:00Z', kp_index: 2 },
   { time_tag: '2026-12-14T17:16:00Z', kp_index: 1 },
 ]
+
+function provenanceFrom(
+  values: SolarProvenance['values'],
+  time: string,
+  pinned = false,
+): SolarProvenance {
+  const data: SolarData = {
+    timestamp: '2026-12-14T17:20:45.000Z',
+    source: 'NOAA_SWPC',
+    xray: { short: values.xrayShort, long: values.xrayLong, hardnessRatio: 0, flareClass: 'B' },
+    particles: {
+      protons: { ge1: 0, ge5: 0, ge10: 0, ge30: 0, ge50: 0, ge100: 0 },
+      electrons: { ge2MeV: 0 },
+      spectralIndex: values.spectralIndex,
+    },
+    magnetometer: { hp: 0, he: 0, hn: 0, total: 0, perturbation: 0 },
+    solarWind: { speed: 0, density: 0, temperature: 0, bz: 0, bt: 0 },
+    kpIndex: values.kp,
+    activityLevel: values.activityLevel,
+    channelStatus: { xray: 'ok', protons: 'ok', electrons: 'ok', mag: 'ok', wind: 'ok', kp: 'ok' },
+    observationTimes: { xray: time, protons: null, electrons: null, mag: null, wind: null, kp: time },
+    pinned,
+  }
+  return solarProvenance(data, Date.parse('2026-12-14T17:20:45.807Z'))
+}
 
 describe('NOAA observation time', () => {
   it('keeps each channel time_tag and the mean light-time emission instant', async () => {
@@ -52,25 +81,26 @@ describe('NOAA observation time', () => {
     vi.restoreAllMocks()
   })
 
-  it('scores a pinned snapshot without fetching and can be read back by hash', async () => {
+  it('replays a pinned snapshot without fetching, writing history, or storing it over a live one', async () => {
     const fetchSpy = vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData')
+    const values = { xrayLong: 4.0256e-7, xrayShort: 1.1e-7, kp: 1, spectralIndex: 2.5, activityLevel: 'quiet' as const }
+    resetGovernanceHistoryWriteCount()
     const result = await dynamoSolarGovernance.enhanceGovernanceDecision(
       'hold the flare window open',
       1,
-      false,
+      true,
       undefined,
       undefined,
       'human',
       Date.parse('2026-12-14T17:20:45.807Z'),
-      false,
-      { observationTime: '2026-12-14T17:17:00Z', values: { xrayLong: 4.0256e-7, xrayShort: 1.1e-7, kp: 1, spectralIndex: 2.5, activityLevel: 'quiet' } },
+      true,
+      { observationTime: '2026-12-14T17:17:00Z', values },
     )
     expect(fetchSpy).not.toHaveBeenCalled()
-    expect(result.solarProvenance?.observationTime).toBe('2026-12-14T17:17:00Z')
+    expect(result.verifyOnly).toBe(true)
     expect(result.solarProvenance?.pinned).toBe(true)
-    expect(result.solarContext.xrayLong).toBe(4.0256e-7)
-    const hash = result.solarProvenance?.snapshotHash ?? ''
-    expect(lookupSolarSnapshot(hash)?.values.kp).toBe(1)
+    expect(governanceHistoryWriteCount()).toBe(0)
+    expect(lookupSolarSnapshot(result.solarProvenance?.snapshotHash ?? '')).toBeUndefined()
     const again = await dynamoSolarGovernance.enhanceGovernanceDecision(
       'hold the flare window open',
       1,
@@ -79,15 +109,58 @@ describe('NOAA observation time', () => {
       undefined,
       'human',
       Date.parse('2026-12-14T17:20:45.807Z'),
-      false,
-      { snapshotHash: hash },
+      true,
+      { observationTime: '2026-12-14T17:17:00Z', values },
     )
     expect(again.solarContext.proposalTdf).toBe(result.solarContext.proposalTdf)
     expect(again.solarContext.solarReferenceTdf).toBe(result.solarContext.solarReferenceTdf)
+    await expect(dynamoSolarGovernance.enhanceGovernanceDecision(
+      'hold the flare window open',
+      1,
+      false,
+      undefined,
+      undefined,
+      'human',
+      Date.parse('2026-12-14T17:20:45.807Z'),
+      false,
+      { snapshotHash: 'ab'.repeat(32) },
+    )).rejects.toThrow(/unknown solar snapshot/)
     expect(fetchSpy).not.toHaveBeenCalled()
-    const stored = await app.request(`/solar_snapshot?hash=${hash}`)
-    expect(stored.status).toBe(200)
     fetchSpy.mockRestore()
+  })
+
+  it('rejects an impossible pin and changes the hash when kp or the time changes', () => {
+    const values = { xrayLong: 4.0256e-7, xrayShort: 1.1e-7, kp: 1, spectralIndex: 2.5, activityLevel: 'quiet' as const }
+    expect(() => solarDataFromPin({ values: { ...values, kp: 99 } })).toThrow(/kp/)
+    expect(() => solarDataFromPin({ values: { ...values, xrayLong: -1 } })).toThrow(/X-ray/)
+    expect(() => solarDataFromPin({ observationTime: 'not-a-time', values })).toThrow(/timestamp/)
+    expect(() => solarDataFromPin({ observationTime: '2030-01-01T00:00:00Z', values })).toThrow(/future/)
+    const base = provenanceFrom(values, '2026-12-14T17:17:00Z')
+    const otherKp = provenanceFrom({ ...values, kp: 2 }, '2026-12-14T17:17:00Z')
+    const otherTime = provenanceFrom(values, '2026-12-14T17:18:00Z')
+    expect(base.snapshotHash).not.toBe(otherKp.snapshotHash)
+    expect(base.snapshotHash).not.toBe(otherTime.snapshotHash)
+  })
+
+  it('keeps a stored live snapshot when later pins fill the cache', () => {
+    const live = provenanceFrom(
+      { xrayLong: 4e-7, xrayShort: 1e-7, kp: 1, spectralIndex: 2, activityLevel: 'quiet' },
+      '2026-12-14T17:17:00Z',
+      false,
+    )
+    rememberSolarSnapshot(live)
+    for (let kp = 0; kp < 200; kp += 1) {
+      const fractional = Number((kp / 100).toFixed(2))
+      rememberSolarSnapshot(provenanceFrom(
+        { xrayLong: 4e-7, xrayShort: 1e-7, kp: fractional, spectralIndex: 2, activityLevel: 'quiet' },
+        `2026-12-14T17:${String(kp % 60).padStart(2, '0')}:00Z`,
+        true,
+      ))
+    }
+    expect(lookupSolarSnapshot(live.snapshotHash)?.pinned).toBe(false)
+    rememberSolarSnapshot({ ...live, fetchedAt: '1999-01-01T00:00:00.000Z', pinned: true })
+    expect(lookupSolarSnapshot(live.snapshotHash)?.pinned).toBe(false)
+    expect(lookupSolarSnapshot(live.snapshotHash)?.fetchedAt).toBe(live.fetchedAt)
   })
 
   it('puts the observation time and the real flux on the chain snapshot', () => {
@@ -114,5 +187,12 @@ describe('NOAA observation time', () => {
     expect(container.solarSnapshot.timestamp).toBe(Math.floor(Date.parse('2026-12-14T17:17:00Z') / 1000))
     expect(container.solarSnapshot.xrayFlux).toBe(4.0256e-7)
     expect(container.timestamp).not.toBe(container.solarSnapshot.timestamp)
+    const replay = governanceToContainer({
+      ...decision,
+      verifyOnly: true,
+      solarProvenance: { ...decision.solarProvenance, pinned: true, observationTime: '2020-01-01T00:00:00.000Z' },
+    }, 'hold the flare window open', 'human')
+    expect(replay.solarSnapshot.xrayFlux).toBe(0)
+    expect(replay.solarSnapshot.timestamp).toBe(replay.timestamp)
   })
 })

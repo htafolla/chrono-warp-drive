@@ -2237,6 +2237,9 @@ app.post('/govern_with_solar', async (c: Context) => {
     throw err
   }
 
+  if (receiptRequest && result.verifyOnly) {
+    return c.json({ success: false, error: 'pinned solar snapshots are verify-only and cannot be written on chain' }, 400)
+  }
   if (receiptRequest) {
     const recommendation = result.recommendation
     if (recommendation !== 'PASS' && recommendation !== 'NEEDS_REVISION' && recommendation !== 'REJECT') {
