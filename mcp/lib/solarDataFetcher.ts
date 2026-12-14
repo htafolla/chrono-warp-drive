@@ -395,7 +395,7 @@ export function solarProvenance(data: SolarData, evaluatedAtMs: number): SolarPr
     xray: null, protons: null, electrons: null, mag: null, wind: null, kp: null,
   }
   const observationTime = observationTimes.xray
-  const observedMs = observationTime ? Date.parse(observationTime) : Number.NaN
+  const observedMs = observationTime ? parseObservationMs(observationTime) : Number.NaN
   const emissionTime = Number.isFinite(observedMs)
     ? new Date(observedMs - MEAN_LIGHT_TIME_SECONDS * 1000).toISOString()
     : null
@@ -434,13 +434,21 @@ export class SolarSnapshotRejected extends Error {
   }
 }
 
+function parseObservationMs(value: string): number {
+  const trimmed = value.trim()
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(trimmed)) return Date.parse(trimmed)
+  const normalized = trimmed.includes('T') ? trimmed : trimmed.replace(' ', 'T')
+  return Date.parse(`${normalized}Z`)
+}
+
 function requireObservationTime(label: string, value: string | null | undefined): string | null {
   if (value == null || value === '') return null
   if (typeof value !== 'string') throw new SolarSnapshotRejected(`${label} is not a timestamp`)
-  const parsed = Date.parse(value)
+  const parsed = parseObservationMs(value)
   if (!Number.isFinite(parsed)) throw new SolarSnapshotRejected(`${label} is not a timestamp`)
+  if (parsed < Date.UTC(1990, 0, 1)) throw new SolarSnapshotRejected(`${label} is before 1990`)
   if (parsed > Date.now() + 24 * 60 * 60 * 1000) throw new SolarSnapshotRejected(`${label} is in the future`)
-  return new Date(parsed).toISOString()
+  return value
 }
 
 export function solarDataFromPin(pin: PinnedSolarSnapshot): SolarData {

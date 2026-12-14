@@ -1469,10 +1469,18 @@ app.get('/solar_snapshot', async (c: Context) => {
   return c.json({ success: true, solarProvenance: snapshot })
 })
 
-function pinnedSolarFrom(input: { solarSnapshot?: PinnedSolarSnapshot; snapshotHash?: unknown }): PinnedSolarSnapshot | { snapshotHash: string } | undefined {
+function pinnedSolarFrom(input: { solarSnapshot?: unknown; snapshotHash?: unknown }): PinnedSolarSnapshot | { snapshotHash: string } | undefined {
+  const hasHash = input.snapshotHash !== undefined && input.snapshotHash !== null
+  const hasSnapshot = input.solarSnapshot !== undefined && input.solarSnapshot !== null
+  if (!hasHash && !hasSnapshot) return undefined
+  if (hasHash && typeof input.snapshotHash !== 'string') {
+    throw new SolarSnapshotRejected('snapshotHash must be a string')
+  }
+  if (hasSnapshot && (typeof input.solarSnapshot !== 'object' || input.solarSnapshot === null || Array.isArray(input.solarSnapshot))) {
+    throw new SolarSnapshotRejected('solarSnapshot must be an object')
+  }
   if (typeof input.snapshotHash === 'string' && input.snapshotHash.length > 0) return { snapshotHash: input.snapshotHash }
-  if (input.solarSnapshot && typeof input.solarSnapshot === 'object') return input.solarSnapshot
-  return undefined
+  return input.solarSnapshot as PinnedSolarSnapshot
 }
 
 const HAMMER = 'https://hammer.rippel.ai'
@@ -2162,6 +2170,18 @@ app.post('/govern_with_solar', async (c: Context) => {
   let persistSigningKey: string | null = null
   let x402Payment: ExactPayment | null = null
   let resumeById: { paymentId: string; payer: string } | null = null
+  if (persistToChain || body.nearReceipt != null) {
+    let pinnedForChain: ReturnType<typeof pinnedSolarFrom>
+    try {
+      pinnedForChain = pinnedSolarFrom(body)
+    } catch (err) {
+      if (err instanceof SolarSnapshotRejected) return c.json({ success: false, error: err.message }, 400)
+      throw err
+    }
+    if (pinnedForChain) {
+      return c.json({ success: false, error: 'pinned solar snapshots are verify-only and cannot be written on chain' }, 400)
+    }
+  }
   if (persistToChain) {
     const headerPayment = c.req.header('payment-signature') ?? c.req.header('x-payment')
     const bodyPayment = typeof body.x402Payment === 'string' ? body.x402Payment : undefined
@@ -2237,7 +2257,7 @@ app.post('/govern_with_solar', async (c: Context) => {
     throw err
   }
 
-  if (receiptRequest && result.verifyOnly) {
+  if ((receiptRequest || persistToChain) && result.verifyOnly) {
     return c.json({ success: false, error: 'pinned solar snapshots are verify-only and cannot be written on chain' }, 400)
   }
   if (receiptRequest) {

@@ -195,4 +195,69 @@ describe('NOAA observation time', () => {
     expect(replay.solarSnapshot.xrayFlux).toBe(0)
     expect(replay.solarSnapshot.timestamp).toBe(replay.timestamp)
   })
+
+  it('keeps a zone-less NOAA time exactly, so a replay hash matches', async () => {
+    const values = { xrayLong: 4.0256e-7, xrayShort: 1.1e-7, kp: 1, spectralIndex: 2.5, activityLevel: 'quiet' as const }
+    const zoneLess = '2026-12-14 17:16:00'
+    const pinned = solarDataFromPin({
+      observationTime: zoneLess,
+      observationTimes: { kp: zoneLess },
+      values,
+    })
+    expect(pinned.observationTimes?.xray).toBe(zoneLess)
+    expect(pinned.observationTimes?.kp).toBe(zoneLess)
+    const evaluatedAt = Date.parse('2026-12-14T17:20:45.807Z')
+    const fromPin = solarProvenance(pinned, evaluatedAt)
+    const fromLive = provenanceFrom(values, zoneLess, false)
+    expect(fromPin.snapshotHash).toBe(fromLive.snapshotHash)
+    rememberSolarSnapshot(fromLive)
+    const fetchSpy = vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData')
+    const replayed = await dynamoSolarGovernance.enhanceGovernanceDecision(
+      'hold the flare window open',
+      1,
+      false,
+      undefined,
+      undefined,
+      'human',
+      evaluatedAt,
+      false,
+      { snapshotHash: fromLive.snapshotHash },
+    )
+    expect(replayed.solarProvenance?.snapshotHash).toBe(fromLive.snapshotHash)
+    expect(replayed.verifyOnly).toBe(true)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
+  })
+
+  it('refuses a pinned snapshot on persistToChain before any payment challenge', async () => {
+    const fetchSpy = vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData')
+    const values = { xrayLong: 4.0256e-7, xrayShort: 1.1e-7, kp: 1, spectralIndex: 2.5, activityLevel: 'quiet' }
+    const persisted = await app.request('/govern_with_solar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        proposal: 'hold the flare window open',
+        persistToChain: true,
+        solarSnapshot: { observationTime: '2026-12-14T17:17:00Z', values },
+      }),
+    })
+    const persistedBody = await persisted.json() as { error?: string }
+    expect(persisted.status).toBe(400)
+    expect(persistedBody.error).toMatch(/verify-only/)
+    const ignored = await app.request('/govern_with_solar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        proposal: 'hold the flare window open',
+        dryRun: true,
+        snapshotHash: 12,
+      }),
+    })
+    const ignoredBody = await ignored.json() as { error?: string }
+    expect(ignored.status).toBe(400)
+    expect(ignoredBody.error).toMatch(/snapshotHash must be a string/)
+    expect(() => solarDataFromPin({ observationTime: '1900-01-01T00:00:00Z', values })).toThrow(/1990/)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
+  })
 })
