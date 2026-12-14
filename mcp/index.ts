@@ -35,6 +35,7 @@ import { asAddress, asBigint, asContainerPage, asOnChainContainer, containerIdOf
 import { temporalManifold } from './lib/temporalManifold.js'
 import { L, PHI } from './lib/tlmConstants.js'
 import { blackHoleSequence, computePublicTdf, BLACK_HOLE_N_MAX } from './lib/vortexMath.js'
+import { sentenceEmbedder, sentenceEmbedderLoad } from './lib/wavePropagation.js'
 import { isotopeIdFromTdf } from './lib/isotopeId.js'
 import {
   TextDerivedSignal,
@@ -1453,6 +1454,8 @@ app.get('/health', (c: Context) => {
     tools: 20,
     storedSignals: signalStore.size,
     commit,
+    embedder: sentenceEmbedder(),
+    embedderLoad: sentenceEmbedderLoad(),
   })
 })
 
@@ -1535,6 +1538,13 @@ app.get('/list_isotopes', (c: Context) => {
   const blurrn = BLURRN_ISOTOPES.map((iso, i) => ({ id: `blurrn-${i}`, name: iso.type, factor: iso.factor, type: 'blurrn' }))
   return c.json({ success: true, isotopes: [...std, ...blurrn] })
 })
+
+class ToolInputError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ToolInputError'
+  }
+}
 
 function boundedExponent(value: unknown, fallback: number): number | null {
   const n = value === undefined ? fallback : Number(value)
@@ -1705,7 +1715,7 @@ function mcpError(id: any, code: number, message: string, data?: any) {
 export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
   compute_tdf: (args: any) => {
     const bhsN = boundedExponent(args?.bhs_n, 3)
-    if (bhsN === null) return { error: `bhs_n must be an integer from 1 to ${BLACK_HOLE_N_MAX}` }
+    if (bhsN === null) throw new ToolInputError(`bhs_n must be an integer from 1 to ${BLACK_HOLE_N_MAX}`)
     try {
       const { tptt, bhs, tdf, s_l, tdfRaw, tdfFingerprint } = computeFullTDF(
         args.T_c ?? 137, args.P_s ?? 1.0, args.E_t ?? 0.5, args.delta_t ?? 1e-6,
@@ -1761,7 +1771,7 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
   },
   black_hole_sequence: (args: any) => {
     const n = boundedExponent(args?.n, 3)
-    if (n === null) return { error: `n must be an integer from 1 to ${BLACK_HOLE_N_MAX}` }
+    if (n === null) throw new ToolInputError(`n must be an integer from 1 to ${BLACK_HOLE_N_MAX}`)
     try {
       return { BlackHole_Seq: blackHoleSequence(args?.voids ?? 7, n) }
     } catch (err) {
@@ -1851,7 +1861,9 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
       const result = await handler(params)
       return { success: true, tool: toolName, result }
     } catch (err: any) {
-      return { success: false, tool: toolName, error: err.message }
+      if (err instanceof ToolInputError) throw err
+      const message = err instanceof Error ? err.message : 'Tool call failed'
+      return { success: false, tool: toolName, error: message }
     }
   },
   get_docs: (args: any) => {
@@ -2648,7 +2660,8 @@ app.post('/call_connected_tool', async (c: Context) => {
       return c.json({ success: true, tool: toolName, result })
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Tool call failed'
-      return c.json({ success: false, error: message }, 500)
+      const status = err instanceof ToolInputError ? 400 : 500
+      return c.json({ success: false, error: message }, status)
     }
   })
 })
@@ -2847,7 +2860,8 @@ async function handleMCPMessage(sessionId: string, msg: any): Promise<any> {
         return mcpError(id, -32601, `Method not found: ${method}`)
     }
   } catch (err: any) {
-    return mcpError(id, -32603, 'Internal error', err.message)
+    if (err instanceof ToolInputError) return mcpError(id, -32602, err.message)
+    return mcpError(id, -32603, 'Internal error', err instanceof Error ? err.message : 'Internal error')
   }
 }
 

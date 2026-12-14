@@ -87,6 +87,7 @@ export interface EnhancedGovernanceDecision {
   signalPurity: number
   neuralSunEmbedding?: number[]
   neuralProposalEmbedding?: number[]
+  embedder: 'minilm' | 'fnv'
   neuralWaveProximity: number
   neuralWaveVortexAlignment: number
   gematriaEnglishOrdinal: number
@@ -493,6 +494,7 @@ export class DynamoSolarGovernance {
       signalPurity: hammer.signalPurity,
       neuralSunEmbedding: hammer.neuralSunEmbedding,
       neuralProposalEmbedding: hammer.neuralProposalEmbedding,
+      embedder: hammer.embedder,
       neuralWaveProximity: hammer.neuralWaveProximity,
       neuralWaveVortexAlignment: hammer.neuralWaveVortexAlignment,
       gematriaEnglishOrdinal: hammer.gematriaEnglishOrdinal,

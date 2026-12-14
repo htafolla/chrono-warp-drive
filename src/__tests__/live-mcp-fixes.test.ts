@@ -159,7 +159,6 @@ describe('sample stellar library', () => {
 
 describe('govern history gate', () => {
   it('skips Redis when dry-run or GOVERN_REDIS_WRITE=0', async () => {
-    vi.spyOn(wavePropagation, 'sentenceToEmbedding16').mockResolvedValue(new Array(16).fill(0))
     vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(SOLAR)
     resetGovernanceHistoryWriteCount()
     await dynamoSolarGovernance.enhanceGovernanceDecision('hold the flare window open', 1, false, undefined, undefined, 'human', 1_700_000_000_000, false)
@@ -219,16 +218,33 @@ describe('JSON-RPC exponent matches REST', () => {
         params: { name, arguments: args },
       }),
     })
-    return res.json() as Promise<{ error?: { message?: string }; result?: { content?: Array<{ text?: string }> } }>
+    return res.json() as Promise<{ error?: { code?: number; message?: string }; result?: { content?: Array<{ text?: string }> } }>
   }
 
   it('rejects n=0 and n above 4096 without an internal error', async () => {
     for (const n of [0, BLACK_HOLE_N_MAX + 1]) {
       const json = await callTool('black_hole_sequence', { voids: 7, n })
-      const text = JSON.stringify(json)
-      expect(text).not.toContain('Internal error')
-      expect(text).toContain('n must be an integer from 1 to 4096')
+      expect(json.result).toBeUndefined()
+      expect(json.error?.code).toBe(-32602)
+      expect(json.error?.message).toContain('n must be an integer from 1 to 4096')
     }
+    const proxied = await app.request('/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'call_connected_tool',
+          arguments: { tool_name: 'black_hole_sequence', params: { voids: 7, n: 0 } },
+        },
+      }),
+    })
+    const wrapped = await proxied.json() as { error?: { code?: number; message?: string }; result?: unknown }
+    expect(wrapped.result).toBeUndefined()
+    expect(wrapped.error?.code).toBe(-32602)
+    expect(wrapped.error?.message).toContain('n must be an integer from 1 to 4096')
   })
 
   it('returns the pinned n=34 value', async () => {
@@ -240,7 +256,6 @@ describe('JSON-RPC exponent matches REST', () => {
 
 describe('govern dryRun is the HTTP flag', () => {
   it('does not write history when the request says dryRun', async () => {
-    vi.spyOn(wavePropagation, 'sentenceToEmbedding16').mockResolvedValue(new Array(16).fill(0))
     vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(SOLAR)
     resetGovernanceHistoryWriteCount()
     const skipped = await app.request('/govern_with_solar', {
@@ -249,6 +264,8 @@ describe('govern dryRun is the HTTP flag', () => {
       body: JSON.stringify({ proposal: 'hold the flare window open', dryRun: true, timestamp: 1_700_000_000_000 }),
     })
     expect(skipped.status).toBe(200)
+    const skippedBody = await skipped.json() as { embedder?: string }
+    expect(skippedBody.embedder).toBe('fnv')
     expect(governanceHistoryWriteCount()).toBe(0)
     const recorded = await app.request('/govern_with_solar', {
       method: 'POST',
@@ -261,28 +278,133 @@ describe('govern dryRun is the HTTP flag', () => {
 })
 
 describe('MiniLM init does not hang', () => {
-  it('returns a 16-vector from the FNV fallback under vitest', async () => {
-    vi.restoreAllMocks()
-    const started = Date.now()
-    const first = await wavePropagation.sentenceToEmbedding16('surge pivot chrono')
-    const second = await wavePropagation.sentenceToEmbedding16('surge pivot chrono again')
-    expect(Date.now() - started).toBeLessThan(1000)
-    expect(first).toHaveLength(16)
-    expect(second).toHaveLength(16)
-    expect(first.every((value) => Number.isFinite(value))).toBe(true)
-    expect(second.every((value) => Number.isFinite(value))).toBe(true)
+  it('stops waiting on a stalled load and does not start a second one', async () => {
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      return new Promise(() => {})
+    }, { initMs: 30, retryMs: 10_000 })
+    try {
+      const started = Date.now()
+      const first = await wavePropagation.embedSentence('surge pivot chrono')
+      const waited = Date.now() - started
+      expect(first.embedder).toBe('fnv')
+      expect(first.vector).toHaveLength(16)
+      expect(waited).toBeGreaterThanOrEqual(25)
+      expect(waited).toBeLessThan(500)
+      expect(calls).toBe(1)
+      const again = Date.now()
+      const second = await wavePropagation.embedSentence('surge pivot chrono again')
+      expect(Date.now() - again).toBeLessThan(50)
+      expect(second.embedder).toBe('fnv')
+      expect(calls).toBe(1)
+      expect(wavePropagation.sentenceEmbedder()).toBe('fnv')
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+  })
+
+  it('retries after the cooldown instead of latching the fallback', async () => {
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      if (calls === 1) return Promise.reject(new Error('blip'))
+      return Promise.resolve(async () => ({ data: new Float32Array(8).fill(0.2) }))
+    }, { initMs: 200, retryMs: 40 })
+    try {
+      const first = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(first.embedder).toBe('fnv')
+      expect(calls).toBe(1)
+      const during = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(during.embedder).toBe('fnv')
+      expect(calls).toBe(1)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      const retried = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(calls).toBe(2)
+      expect(retried.embedder).toBe('minilm')
+      expect(wavePropagation.sentenceEmbedder()).toBe('minilm')
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+  })
+
+  it('adopts a load that succeeds after the deadline', async () => {
+    let resolveLoad: (pipe: () => Promise<{ data: Float32Array }>) => void = () => {}
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      return new Promise((resolve) => {
+        resolveLoad = resolve
+      })
+    }, { initMs: 20, retryMs: 10_000 })
+    try {
+      const first = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(first.embedder).toBe('fnv')
+      expect(calls).toBe(1)
+      const health = await (await app.request('/health')).json() as { embedder: string; embedderLoad: string }
+      expect(health.embedder).toBe('fnv')
+      expect(health.embedderLoad).toBe('loading')
+      resolveLoad(async () => ({ data: new Float32Array(4).fill(0.1) }))
+      await new Promise((resolve) => setTimeout(resolve, 15))
+      const second = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(calls).toBe(1)
+      expect(second.embedder).toBe('minilm')
+      expect(wavePropagation.sentenceEmbedder()).toBe('minilm')
+      expect(wavePropagation.sentenceEmbedderLoad()).toBe('ready')
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+  })
+
+  it('labels an inference failure as fnv and starts a fresh load after repeated deadlines', async () => {
+    const failed = await wavePropagation.embedSentence('surge pivot chrono')
+    expect(failed.embedder).toBe('fnv')
+    wavePropagation.setSentencePipeLoaderForTests(
+      () => Promise.resolve(async () => {
+        throw new Error('infer')
+      }),
+      { initMs: 200, retryMs: 10_000 },
+    )
+    try {
+      const inferred = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(inferred.embedder).toBe('fnv')
+      expect(wavePropagation.sentenceEmbedder()).toBe('fnv')
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      return new Promise(() => {})
+    }, { initMs: 20, retryMs: 10_000 })
+    try {
+      await wavePropagation.embedSentence('surge pivot chrono')
+      await wavePropagation.embedSentence('surge pivot chrono')
+      expect(calls).toBe(1)
+      const started = Date.now()
+      const fresh = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(fresh.embedder).toBe('fnv')
+      expect(calls).toBe(2)
+      expect(Date.now() - started).toBeGreaterThanOrEqual(15)
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
   })
 })
 
 describe('health commit', () => {
-  it('reports the deploy SHA', async () => {
+  it('reports the deploy SHA and which embedder is ready', async () => {
+    wavePropagation.setSentencePipeLoaderForTests(null)
     const previous = process.env.RAILWAY_GIT_COMMIT_SHA
     process.env.RAILWAY_GIT_COMMIT_SHA = 'abc123def'
     try {
       const res = await app.request('/health')
-      const json = await res.json() as { status: string; commit: string | null }
+      const json = await res.json() as { status: string; commit: string | null; embedder: string; embedderLoad: string }
       expect(json.status).toBe('ok')
       expect(json.commit).toBe('abc123def')
+      expect(json.embedder).toBe('fnv')
+      expect(json.embedderLoad).toBe('idle')
     } finally {
       if (previous === undefined) delete process.env.RAILWAY_GIT_COMMIT_SHA
       else process.env.RAILWAY_GIT_COMMIT_SHA = previous
