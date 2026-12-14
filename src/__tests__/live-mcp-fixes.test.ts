@@ -228,6 +228,23 @@ describe('JSON-RPC exponent matches REST', () => {
       expect(json.error?.code).toBe(-32602)
       expect(json.error?.message).toContain('n must be an integer from 1 to 4096')
     }
+    const proxied = await app.request('/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'call_connected_tool',
+          arguments: { tool_name: 'black_hole_sequence', params: { voids: 7, n: 0 } },
+        },
+      }),
+    })
+    const wrapped = await proxied.json() as { error?: { code?: number; message?: string }; result?: unknown }
+    expect(wrapped.result).toBeUndefined()
+    expect(wrapped.error?.code).toBe(-32602)
+    expect(wrapped.error?.message).toContain('n must be an integer from 1 to 4096')
   })
 
   it('returns the pinned n=34 value', async () => {
@@ -310,6 +327,70 @@ describe('MiniLM init does not hang', () => {
       wavePropagation.setSentencePipeLoaderForTests(null)
     }
   })
+
+  it('adopts a load that succeeds after the deadline', async () => {
+    let resolveLoad: (pipe: () => Promise<{ data: Float32Array }>) => void = () => {}
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      return new Promise((resolve) => {
+        resolveLoad = resolve
+      })
+    }, { initMs: 20, retryMs: 10_000 })
+    try {
+      const first = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(first.embedder).toBe('fnv')
+      expect(calls).toBe(1)
+      const health = await (await app.request('/health')).json() as { embedder: string; embedderLoad: string }
+      expect(health.embedder).toBe('fnv')
+      expect(health.embedderLoad).toBe('loading')
+      resolveLoad(async () => ({ data: new Float32Array(4).fill(0.1) }))
+      await new Promise((resolve) => setTimeout(resolve, 15))
+      const second = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(calls).toBe(1)
+      expect(second.embedder).toBe('minilm')
+      expect(wavePropagation.sentenceEmbedder()).toBe('minilm')
+      expect(wavePropagation.sentenceEmbedderLoad()).toBe('ready')
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+  })
+
+  it('labels an inference failure as fnv and starts a fresh load after repeated deadlines', async () => {
+    const failed = await wavePropagation.embedSentence('surge pivot chrono')
+    expect(failed.embedder).toBe('fnv')
+    wavePropagation.setSentencePipeLoaderForTests(
+      () => Promise.resolve(async () => {
+        throw new Error('infer')
+      }),
+      { initMs: 200, retryMs: 10_000 },
+    )
+    try {
+      const inferred = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(inferred.embedder).toBe('fnv')
+      expect(wavePropagation.sentenceEmbedder()).toBe('fnv')
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      return new Promise(() => {})
+    }, { initMs: 20, retryMs: 10_000 })
+    try {
+      await wavePropagation.embedSentence('surge pivot chrono')
+      await wavePropagation.embedSentence('surge pivot chrono')
+      expect(calls).toBe(1)
+      const started = Date.now()
+      const fresh = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(fresh.embedder).toBe('fnv')
+      expect(calls).toBe(2)
+      expect(Date.now() - started).toBeGreaterThanOrEqual(15)
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+  })
 })
 
 describe('health commit', () => {
@@ -319,10 +400,11 @@ describe('health commit', () => {
     process.env.RAILWAY_GIT_COMMIT_SHA = 'abc123def'
     try {
       const res = await app.request('/health')
-      const json = await res.json() as { status: string; commit: string | null; embedder: string }
+      const json = await res.json() as { status: string; commit: string | null; embedder: string; embedderLoad: string }
       expect(json.status).toBe('ok')
       expect(json.commit).toBe('abc123def')
       expect(json.embedder).toBe('fnv')
+      expect(json.embedderLoad).toBe('idle')
     } finally {
       if (previous === undefined) delete process.env.RAILWAY_GIT_COMMIT_SHA
       else process.env.RAILWAY_GIT_COMMIT_SHA = previous

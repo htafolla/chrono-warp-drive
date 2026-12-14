@@ -119,6 +119,10 @@ let transformerInitMs = TRANSFORMER_INIT_MS
 let transformerRetryMs = TRANSFORMER_RETRY_MS
 let retryAt = 0
 let loadGaveUp = false
+let deadlinesMissed = 0
+let loadGeneration = 0
+let lastEmbedder: SentenceEmbedder = 'fnv'
+const HUNG_DEADLINES = 3
 let loading: Promise<SentencePipe> | null = null
 let loaderOverride: (() => Promise<SentencePipe>) | null = null
 
@@ -188,7 +192,16 @@ function project16(vec: number[] | Float32Array): number[] {
 }
 
 export function sentenceEmbedder(): SentenceEmbedder {
-  return transformerPipe ? 'minilm' : 'fnv'
+  return lastEmbedder
+}
+
+export type SentenceEmbedderLoad = 'ready' | 'loading' | 'idle' | 'failed'
+
+export function sentenceEmbedderLoad(): SentenceEmbedderLoad {
+  if (transformerPipe) return 'ready'
+  if (loading) return 'loading'
+  if (retryAt > Date.now()) return 'failed'
+  return 'idle'
 }
 
 export function setSentencePipeLoaderForTests(
@@ -202,44 +215,54 @@ export function setSentencePipeLoaderForTests(
   transformerPromise = null
   loading = null
   loadGaveUp = false
+  deadlinesMissed = 0
+  loadGeneration += 1
   retryAt = 0
+  lastEmbedder = 'fnv'
 }
 
 async function initTransformer(): Promise<any> {
   if (transformerPipe) return transformerPipe
   if (loading) {
-    if (loadGaveUp) return null
-    try {
-      return await transformerDeadline(loading, transformerInitMs)
-    } catch {
-      loadGaveUp = true
-      return transformerPipe ? transformerPipe : null
+    const abandon = notePendingDeadline()
+    if (!abandon) {
+      if (loadGaveUp) return null
+      try {
+        return await transformerDeadline(loading, transformerInitMs)
+      } catch {
+        loadGaveUp = true
+        return null
+      }
     }
+    abandonPending()
   }
   if (Date.now() < retryAt) return null
   const attempt = beginSentencePipe()
+  const generation = loadGeneration
   loading = attempt
   transformerPromise = attempt
   loadGaveUp = false
   transformerLoading = true
   attempt.then(
     (loaded) => {
-      if (loading !== attempt) return
+      if (generation !== loadGeneration || loading !== attempt) return
       loading = null
       transformerPromise = null
       transformerLoading = false
       loadGaveUp = false
+      deadlinesMissed = 0
       if (loaded) {
         transformerPipe = loaded
         retryAt = 0
       }
     },
     (err: unknown) => {
-      if (loading !== attempt) return
+      if (generation !== loadGeneration || loading !== attempt) return
       loading = null
       transformerPromise = null
       transformerLoading = false
       loadGaveUp = false
+      deadlinesMissed = 0
       retryAt = Date.now() + transformerRetryMs
       const message = err instanceof Error ? err.message : String(err)
       if (!message.includes('skipped under vitest')) {
@@ -253,12 +276,28 @@ async function initTransformer(): Promise<any> {
     retryAt = 0
     return loaded
   } catch {
-    // The deadline stops this caller. It does not cancel the load.
-    // A second load is not started while this one is still in flight.
+    // Stop waiting. The load keeps running until it settles or until
+    // HUNG_DEADLINES misses, when a new load is allowed to start.
     // A synchronous block inside the loader cannot be interrupted.
     loadGaveUp = true
+    deadlinesMissed += 1
     return null
   }
+}
+
+function notePendingDeadline(): boolean {
+  if (!loadGaveUp) return false
+  deadlinesMissed += 1
+  return deadlinesMissed >= HUNG_DEADLINES
+}
+
+function abandonPending(): void {
+  loadGeneration += 1
+  loading = null
+  transformerPromise = null
+  transformerLoading = false
+  loadGaveUp = false
+  deadlinesMissed = 0
 }
 
 async function beginSentencePipe(): Promise<SentencePipe> {
@@ -279,17 +318,22 @@ async function beginSentencePipe(): Promise<SentencePipe> {
 /** Which embedder produced the latest successful session. `fnv` until MiniLM is ready. */
 export async function embedSentence(text: string): Promise<{ vector: number[]; embedder: SentenceEmbedder }> {
   const cleaned = text.toLowerCase().replace(/[^\w\s]/g, ' ').trim()
-  if (!cleaned) return { vector: new Array(16).fill(0), embedder: 'fnv' }
+  if (!cleaned) return rememberEmbedder('fnv', new Array(16).fill(0))
   try {
     const pipe = await initTransformer()
-    if (!pipe) return { vector: textToEmbedding16(text), embedder: 'fnv' }
+    if (!pipe) return rememberEmbedder('fnv', textToEmbedding16(text))
     const result = await pipe(cleaned, { pooling: 'mean', normalize: true })
     const data = result.data
     const vec = data instanceof Float32Array ? data : Float32Array.from(Array.from(data))
-    return { vector: project16(vec), embedder: 'minilm' }
+    return rememberEmbedder('minilm', project16(vec))
   } catch {
-    return { vector: textToEmbedding16(text), embedder: 'fnv' }
+    return rememberEmbedder('fnv', textToEmbedding16(text))
   }
+}
+
+function rememberEmbedder(embedder: SentenceEmbedder, vector: number[]): { vector: number[]; embedder: SentenceEmbedder } {
+  lastEmbedder = embedder
+  return { vector, embedder }
 }
 
 /** Derive a 16-dim semantic embedding from proposal text using MiniLM sentence-transformer.

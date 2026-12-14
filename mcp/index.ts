@@ -35,7 +35,7 @@ import { asAddress, asBigint, asContainerPage, asOnChainContainer, containerIdOf
 import { temporalManifold } from './lib/temporalManifold.js'
 import { L, PHI } from './lib/tlmConstants.js'
 import { blackHoleSequence, computePublicTdf, BLACK_HOLE_N_MAX } from './lib/vortexMath.js'
-import { sentenceEmbedder } from './lib/wavePropagation.js'
+import { sentenceEmbedder, sentenceEmbedderLoad } from './lib/wavePropagation.js'
 import { isotopeIdFromTdf } from './lib/isotopeId.js'
 import {
   TextDerivedSignal,
@@ -1455,6 +1455,7 @@ app.get('/health', (c: Context) => {
     storedSignals: signalStore.size,
     commit,
     embedder: sentenceEmbedder(),
+    embedderLoad: sentenceEmbedderLoad(),
   })
 })
 
@@ -1860,7 +1861,9 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
       const result = await handler(params)
       return { success: true, tool: toolName, result }
     } catch (err: any) {
-      return { success: false, tool: toolName, error: err.message }
+      if (err instanceof ToolInputError) throw err
+      const message = err instanceof Error ? err.message : 'Tool call failed'
+      return { success: false, tool: toolName, error: message }
     }
   },
   get_docs: (args: any) => {
