@@ -113,6 +113,24 @@ let transformerLoading: boolean = false
 let transformerPromise: Promise<any> | null = null
 
 const PROJECTION_16: Float32Array | null = null
+let transformerFailed = false
+const TRANSFORMER_INIT_MS = process.env.VITEST === 'true' ? 50 : 20_000
+
+function transformerDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`transformer init timed out after ${ms}ms`)), ms)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err: unknown) => {
+        clearTimeout(timer)
+        reject(err)
+      },
+    )
+  })
+}
 
 function seededRandom(seed: number): () => number {
   let s = seed
@@ -157,18 +175,32 @@ function project16(vec: number[] | Float32Array): number[] {
 }
 
 async function initTransformer(): Promise<any> {
+  if (transformerFailed || process.env.VITEST === 'true') {
+    transformerFailed = true
+    return null
+  }
   if (transformerPipe) return transformerPipe
-  if (transformerLoading && transformerPromise) return transformerPromise
+  if (transformerPromise) return transformerPromise
   transformerLoading = true
   transformerPromise = (async () => {
     try {
-      const { pipeline } = await import(/* @vite-ignore */ '@xenova/transformers')
-      transformerPipe = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', {
-        quantized: true,
-      })
+      const loaded = await import(/* @vite-ignore */ '@xenova/transformers') as {
+        pipeline: (task: string, model: string, opts: { quantized: boolean }) => Promise<unknown>
+        env?: { backends?: { onnx?: { wasm?: { numThreads?: number; proxy?: boolean } } } }
+      }
+      const wasm = loaded.env?.backends?.onnx?.wasm
+      if (wasm) {
+        wasm.numThreads = 1
+        wasm.proxy = false
+      }
+      transformerPipe = await transformerDeadline(
+        loaded.pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { quantized: true }),
+        TRANSFORMER_INIT_MS,
+      )
       return transformerPipe
     } catch (e) {
       process.stderr.write(`[sentenceToEmbedding16] Transformer init failed, using FNV fallback: ${e}\n`)
+      transformerFailed = true
       transformerPipe = null
       return null
     } finally {

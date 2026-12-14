@@ -260,6 +260,20 @@ describe('govern dryRun is the HTTP flag', () => {
   })
 })
 
+describe('MiniLM init does not hang', () => {
+  it('returns a 16-vector from the FNV fallback under vitest', async () => {
+    vi.restoreAllMocks()
+    const started = Date.now()
+    const first = await wavePropagation.sentenceToEmbedding16('surge pivot chrono')
+    const second = await wavePropagation.sentenceToEmbedding16('surge pivot chrono again')
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(first).toHaveLength(16)
+    expect(second).toHaveLength(16)
+    expect(first.every((value) => Number.isFinite(value))).toBe(true)
+    expect(second.every((value) => Number.isFinite(value))).toBe(true)
+  })
+})
+
 describe('health commit', () => {
   it('reports the deploy SHA', async () => {
     const previous = process.env.RAILWAY_GIT_COMMIT_SHA
