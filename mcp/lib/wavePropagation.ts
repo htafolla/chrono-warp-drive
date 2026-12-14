@@ -122,7 +122,9 @@ let loadGaveUp = false
 let deadlinesMissed = 0
 let loadGeneration = 0
 let lastEmbedder: SentenceEmbedder = 'fnv'
+let abandonCount = 0
 const HUNG_DEADLINES = 3
+const MAX_ABANDONS = 3
 let loading: Promise<SentencePipe> | null = null
 let loaderOverride: (() => Promise<SentencePipe>) | null = null
 
@@ -195,13 +197,18 @@ export function sentenceEmbedder(): SentenceEmbedder {
   return lastEmbedder
 }
 
-export type SentenceEmbedderLoad = 'ready' | 'loading' | 'idle' | 'failed'
+export type SentenceEmbedderLoad = 'ready' | 'loading' | 'idle' | 'failed' | 'abandoned'
 
 export function sentenceEmbedderLoad(): SentenceEmbedderLoad {
   if (transformerPipe) return 'ready'
+  if (abandonCount >= MAX_ABANDONS) return 'abandoned'
   if (loading) return 'loading'
   if (retryAt > Date.now()) return 'failed'
   return 'idle'
+}
+
+export function sentenceEmbedderAbandons(): number {
+  return abandonCount
 }
 
 export function setSentencePipeLoaderForTests(
@@ -219,10 +226,12 @@ export function setSentencePipeLoaderForTests(
   loadGeneration += 1
   retryAt = 0
   lastEmbedder = 'fnv'
+  abandonCount = 0
 }
 
 async function initTransformer(): Promise<any> {
   if (transformerPipe) return transformerPipe
+  if (abandonCount >= MAX_ABANDONS) return null
   if (loading) {
     const abandon = notePendingDeadline()
     if (!abandon) {
@@ -235,6 +244,7 @@ async function initTransformer(): Promise<any> {
       }
     }
     abandonPending()
+    if (abandonCount >= MAX_ABANDONS) return null
   }
   if (Date.now() < retryAt) return null
   const attempt = beginSentencePipe()
@@ -298,6 +308,7 @@ function abandonPending(): void {
   transformerLoading = false
   loadGaveUp = false
   deadlinesMissed = 0
+  abandonCount += 1
 }
 
 async function beginSentencePipe(): Promise<SentencePipe> {
