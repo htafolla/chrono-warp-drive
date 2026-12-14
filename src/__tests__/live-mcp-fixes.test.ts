@@ -391,6 +391,32 @@ describe('MiniLM init does not hang', () => {
       wavePropagation.setSentencePipeLoaderForTests(null)
     }
   })
+
+  it('stops starting new loads after three abandoned hangs', async () => {
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      return new Promise(() => {})
+    }, { initMs: 15, retryMs: 10_000 })
+    try {
+      let guard = 0
+      while (wavePropagation.sentenceEmbedderAbandons() < 3 && guard < 20) {
+        await wavePropagation.embedSentence('surge pivot chrono')
+        guard += 1
+      }
+      expect(wavePropagation.sentenceEmbedderAbandons()).toBe(3)
+      const callsAtCap = calls
+      await wavePropagation.embedSentence('surge pivot chrono')
+      await wavePropagation.embedSentence('surge pivot chrono again')
+      expect(calls).toBe(callsAtCap)
+      const health = await (await app.request('/health')).json() as { embedder: string; embedderLoad: string; embedderAbandons: number }
+      expect(health.embedder).toBe('fnv')
+      expect(health.embedderLoad).toBe('abandoned')
+      expect(health.embedderAbandons).toBe(3)
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+  })
 })
 
 describe('health commit', () => {
@@ -400,11 +426,12 @@ describe('health commit', () => {
     process.env.RAILWAY_GIT_COMMIT_SHA = 'abc123def'
     try {
       const res = await app.request('/health')
-      const json = await res.json() as { status: string; commit: string | null; embedder: string; embedderLoad: string }
+      const json = await res.json() as { status: string; commit: string | null; embedder: string; embedderLoad: string; embedderAbandons: number }
       expect(json.status).toBe('ok')
       expect(json.commit).toBe('abc123def')
       expect(json.embedder).toBe('fnv')
       expect(json.embedderLoad).toBe('idle')
+      expect(json.embedderAbandons).toBe(0)
     } finally {
       if (previous === undefined) delete process.env.RAILWAY_GIT_COMMIT_SHA
       else process.env.RAILWAY_GIT_COMMIT_SHA = previous

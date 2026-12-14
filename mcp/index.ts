@@ -35,7 +35,7 @@ import { asAddress, asBigint, asContainerPage, asOnChainContainer, containerIdOf
 import { temporalManifold } from './lib/temporalManifold.js'
 import { L, PHI } from './lib/tlmConstants.js'
 import { blackHoleSequence, computePublicTdf, BLACK_HOLE_N_MAX } from './lib/vortexMath.js'
-import { sentenceEmbedder, sentenceEmbedderLoad } from './lib/wavePropagation.js'
+import { sentenceEmbedder, sentenceEmbedderAbandons, sentenceEmbedderLoad } from './lib/wavePropagation.js'
 import { isotopeIdFromTdf } from './lib/isotopeId.js'
 import {
   TextDerivedSignal,
@@ -1456,6 +1456,7 @@ app.get('/health', (c: Context) => {
     commit,
     embedder: sentenceEmbedder(),
     embedderLoad: sentenceEmbedderLoad(),
+    embedderAbandons: sentenceEmbedderAbandons(),
   })
 })
 
