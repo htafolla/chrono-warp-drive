@@ -139,7 +139,7 @@ app.post('/process-stellar-spectrum', async (req, res) => {
     const spectrum = stellarLibrary.getSpectrum(starName)
     if (!spectrum) return res.status(404).json({ error: `Star ${starName} not found` })
     const result = await neuralFusion.processNeuralInput({
-      spectrumData: { wavelengths: spectrum.wavelengths, intensities: spectrum.flux, granularity: 100, source: 'STELLAR_LIBRARY' },
+      spectrumData: { wavelengths: spectrum.wavelengths, intensities: spectrum.flux, granularity: 100, source: 'HARDCODED_SAMPLE' },
       temporalPhases: [0.1, 0.5, 0.9],
       isotopeFactor: PHI,
       fractalToggle: false,

@@ -363,7 +363,7 @@ neuralVortex    = clamp(0.01, 0.99, cosine(sunEmbedding, proposalEmbedding))
 
 Absent sun embedding: those two return `0.5`, not 0. See §5.3.
 
-`textToEmbedding16`: lowercase, strip to word characters, 16 contiguous windows, FNV-1a per window, `(h >>> 0) % 100000 / 100000`. Short texts leave a tail of exact zeros. `tdfToEmbedding16` (16 primes, `floor(|tdf|) % p / p`) is still exported and is not what the hammer calls.
+`textToEmbedding16`: lowercase, strip to word characters, 16 contiguous windows, FNV-1a per window, `(h >>> 0) % 100000 / 100000`. Short texts leave a tail of exact zeros. The prime-modulo map `tdfToEmbedding16` has been removed. The hammer does not call it. Live proposal embeddings are MiniLM, with an FNV fallback.
 
 `sentenceToEmbedding16` is MCP-only. The frontend mirror’s import list does not include it. A missing model, a failed init, or an empty string falls back to FNV (empty → 16 zeros). Projection: dense ±1/√16 matrix from seed 42 (`1664525·s + 1013904223`), not a trained PCA. The v5.0 spec asked for a trained projection. This is a fixed random one, and only if the transformer loads.
 

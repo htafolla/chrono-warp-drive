@@ -1704,11 +1704,17 @@ function mcpError(id: any, code: number, message: string, data?: any) {
 // Map tool calls to actual handlers
 export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
   compute_tdf: (args: any) => {
-    const { tptt, bhs, tdf, s_l, tdfRaw, tdfFingerprint } = computeFullTDF(
-      args.T_c ?? 137, args.P_s ?? 1.0, args.E_t ?? 0.5, args.delta_t ?? 1e-6,
-      args.voids ?? 7, args.bhs_n ?? 3,
-    )
-    return { tdfValue: tdf, tdfRaw, tdfFingerprint, S_L: s_l, tau: TAU, tPTT: tptt, BlackHole_Seq: bhs }
+    const bhsN = boundedExponent(args?.bhs_n, 3)
+    if (bhsN === null) return { error: `bhs_n must be an integer from 1 to ${BLACK_HOLE_N_MAX}` }
+    try {
+      const { tptt, bhs, tdf, s_l, tdfRaw, tdfFingerprint } = computeFullTDF(
+        args.T_c ?? 137, args.P_s ?? 1.0, args.E_t ?? 0.5, args.delta_t ?? 1e-6,
+        args.voids ?? 7, bhsN,
+      )
+      return { tdfValue: tdf, tdfRaw, tdfFingerprint, S_L: s_l, tau: TAU, tPTT: tptt, BlackHole_Seq: bhs }
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : 'invalid TDF' }
+    }
   },
   emit_isotopic_signal: (args: any) => emitIsotopic(args),
   cross_correlate: async (args: any) => {
@@ -1754,7 +1760,13 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
     return { tPTT: tPTT(args.T_c ?? 137, args.P_s ?? 1.0, args.E_t ?? 0.5, args.delta_t ?? 1e-6) }
   },
   black_hole_sequence: (args: any) => {
-    return { BlackHole_Seq: blackHoleSequence(args.voids ?? 7, args.n ?? 3) }
+    const n = boundedExponent(args?.n, 3)
+    if (n === null) return { error: `n must be an integer from 1 to ${BLACK_HOLE_N_MAX}` }
+    try {
+      return { BlackHole_Seq: blackHoleSequence(args?.voids ?? 7, n) }
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : 'invalid BlackHole_Seq' }
+    }
   },
   kuramoto_sync: (args: any) => {
     const allIsotopes = [...ISOTOPES, ...BLURRN_ISOTOPES]
