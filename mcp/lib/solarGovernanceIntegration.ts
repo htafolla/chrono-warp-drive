@@ -8,7 +8,7 @@ import { solarDataFetcher, SolarData } from './solarDataFetcher.js'
 import { TemporalBlurrnSignal } from './temporalBlurrnSignal.js'
 import { computeFullTDF, VortexTdfParams } from './vortexMath.js'
 import { runKuramotoCoupling } from './kuramotoOscillators.js'
-import { computeWaveResonance, computeHybridResonance, computeFullBoxResonance, computeCalibratedWaveVortex, sentenceToEmbedding16 } from './wavePropagation.js'
+import { computeWaveResonance, computeHybridResonance, computeFullBoxResonance, computeCalibratedWaveVortex, embedSentence } from './wavePropagation.js'
 import { computeGematriaVortex, DEFAULT_SOLAR_GEMATRIA_TEXT } from './gematriaEngine.js'
 import { computeTrinitariumOverlay, computeTrinitariumGematriaFusion } from './trinitariumMoralOverlay.js'
 import { TextDerivedSignal, crossTexts, resolveTimestampMs } from './signalFromText.js'
@@ -229,6 +229,7 @@ export interface StructuralResonanceResult {
   signalPurity: number
   neuralSunEmbedding?: number[]
   neuralProposalEmbedding?: number[]
+  embedder: 'minilm' | 'fnv'
   neuralWaveProximity: number
   neuralWaveVortexAlignment: number
   gematriaEnglishOrdinal: number
@@ -345,7 +346,9 @@ export class SolarGovernanceIntegration {
 
       // Phase 2: Derive proposal neural embedding from proposal text (MiniLM semantic)
       // Falls back to FNV hashing when transformer unavailable
-      const proposalEmbedding = await sentenceToEmbedding16(proposal)
+      const embedded = await embedSentence(proposal)
+      const proposalEmbedding = embedded.vector
+      const embedder = embedded.embedder
 
       // Phase 2 wave propagation (A/B alongside current TDF formulas)
       // Neural embedding from NeuralFusion becomes 16 virtual spectrum bands inside the box
@@ -484,6 +487,7 @@ export class SolarGovernanceIntegration {
         signalPurity: fullBox.signalPurity,
         neuralSunEmbedding: sunNeuralEmbedding,
         neuralProposalEmbedding: proposalEmbedding,
+        embedder,
         neuralWaveProximity: waveResonance.neuralWaveProximity,
         neuralWaveVortexAlignment: waveResonance.neuralWaveVortexAlignment,
         gematriaEnglishOrdinal: gematriaVortex.proposal.englishOrdinal,
@@ -551,6 +555,7 @@ export class SolarGovernanceIntegration {
         signalPurity: 0,
         neuralSunEmbedding: undefined,
         neuralProposalEmbedding: undefined,
+        embedder: 'fnv',
         neuralWaveProximity: 0,
         neuralWaveVortexAlignment: 0,
         gematriaEnglishOrdinal: 0,

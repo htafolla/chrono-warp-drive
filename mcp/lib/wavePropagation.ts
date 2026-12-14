@@ -113,8 +113,21 @@ let transformerLoading: boolean = false
 let transformerPromise: Promise<any> | null = null
 
 const PROJECTION_16: Float32Array | null = null
-let transformerFailed = false
-const TRANSFORMER_INIT_MS = process.env.VITEST === 'true' ? 50 : 20_000
+const TRANSFORMER_INIT_MS = process.env.VITEST === 'true' ? 40 : 20_000
+const TRANSFORMER_RETRY_MS = process.env.VITEST === 'true' ? 60 : 30_000
+let transformerInitMs = TRANSFORMER_INIT_MS
+let transformerRetryMs = TRANSFORMER_RETRY_MS
+let retryAt = 0
+let loadGaveUp = false
+let loading: Promise<SentencePipe> | null = null
+let loaderOverride: (() => Promise<SentencePipe>) | null = null
+
+type SentencePipe = (
+  text: string,
+  opts: { pooling: 'mean'; normalize: boolean },
+) => Promise<{ data: ArrayLike<number> }>
+
+export type SentenceEmbedder = 'minilm' | 'fnv'
 
 function transformerDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -174,58 +187,115 @@ function project16(vec: number[] | Float32Array): number[] {
   return out
 }
 
+export function sentenceEmbedder(): SentenceEmbedder {
+  return transformerPipe ? 'minilm' : 'fnv'
+}
+
+export function setSentencePipeLoaderForTests(
+  loader: (() => Promise<SentencePipe>) | null,
+  timing?: { initMs?: number; retryMs?: number },
+): void {
+  loaderOverride = loader
+  if (timing?.initMs !== undefined) transformerInitMs = timing.initMs
+  if (timing?.retryMs !== undefined) transformerRetryMs = timing.retryMs
+  transformerPipe = null
+  transformerPromise = null
+  loading = null
+  loadGaveUp = false
+  retryAt = 0
+}
+
 async function initTransformer(): Promise<any> {
-  if (transformerFailed || process.env.VITEST === 'true') {
-    transformerFailed = true
+  if (transformerPipe) return transformerPipe
+  if (loading) {
+    if (loadGaveUp) return null
+    try {
+      return await transformerDeadline(loading, transformerInitMs)
+    } catch {
+      loadGaveUp = true
+      return transformerPipe ? transformerPipe : null
+    }
+  }
+  if (Date.now() < retryAt) return null
+  const attempt = beginSentencePipe()
+  loading = attempt
+  transformerPromise = attempt
+  loadGaveUp = false
+  transformerLoading = true
+  attempt.then(
+    (loaded) => {
+      if (loading !== attempt) return
+      loading = null
+      transformerPromise = null
+      transformerLoading = false
+      loadGaveUp = false
+      if (loaded) {
+        transformerPipe = loaded
+        retryAt = 0
+      }
+    },
+    (err: unknown) => {
+      if (loading !== attempt) return
+      loading = null
+      transformerPromise = null
+      transformerLoading = false
+      loadGaveUp = false
+      retryAt = Date.now() + transformerRetryMs
+      const message = err instanceof Error ? err.message : String(err)
+      if (!message.includes('skipped under vitest')) {
+        process.stderr.write(`[sentenceToEmbedding16] Transformer init failed, using FNV fallback: ${message}\n`)
+      }
+    },
+  )
+  try {
+    const loaded = await transformerDeadline(attempt, transformerInitMs)
+    transformerPipe = loaded
+    retryAt = 0
+    return loaded
+  } catch {
+    // The deadline stops this caller. It does not cancel the load.
+    // A second load is not started while this one is still in flight.
+    // A synchronous block inside the loader cannot be interrupted.
+    loadGaveUp = true
     return null
   }
-  if (transformerPipe) return transformerPipe
-  if (transformerPromise) return transformerPromise
-  transformerLoading = true
-  transformerPromise = (async () => {
-    try {
-      const loaded = await import(/* @vite-ignore */ '@xenova/transformers') as {
-        pipeline: (task: string, model: string, opts: { quantized: boolean }) => Promise<unknown>
-        env?: { backends?: { onnx?: { wasm?: { numThreads?: number; proxy?: boolean } } } }
-      }
-      const wasm = loaded.env?.backends?.onnx?.wasm
-      if (wasm) {
-        wasm.numThreads = 1
-        wasm.proxy = false
-      }
-      transformerPipe = await transformerDeadline(
-        loaded.pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { quantized: true }),
-        TRANSFORMER_INIT_MS,
-      )
-      return transformerPipe
-    } catch (e) {
-      process.stderr.write(`[sentenceToEmbedding16] Transformer init failed, using FNV fallback: ${e}\n`)
-      transformerFailed = true
-      transformerPipe = null
-      return null
-    } finally {
-      transformerLoading = false
-    }
-  })()
-  return transformerPromise
+}
+
+async function beginSentencePipe(): Promise<SentencePipe> {
+  if (loaderOverride) return loaderOverride()
+  if (process.env.VITEST === 'true') throw new Error('transformer skipped under vitest')
+  const loaded = await import(/* @vite-ignore */ '@xenova/transformers') as {
+    pipeline: (task: string, model: string, opts: { quantized: boolean }) => Promise<SentencePipe>
+    env?: { backends?: { onnx?: { wasm?: { numThreads?: number; proxy?: boolean } } } }
+  }
+  const wasm = loaded.env?.backends?.onnx?.wasm
+  if (wasm) {
+    wasm.numThreads = 1
+    wasm.proxy = false
+  }
+  return loaded.pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { quantized: true })
+}
+
+/** Which embedder produced the latest successful session. `fnv` until MiniLM is ready. */
+export async function embedSentence(text: string): Promise<{ vector: number[]; embedder: SentenceEmbedder }> {
+  const cleaned = text.toLowerCase().replace(/[^\w\s]/g, ' ').trim()
+  if (!cleaned) return { vector: new Array(16).fill(0), embedder: 'fnv' }
+  try {
+    const pipe = await initTransformer()
+    if (!pipe) return { vector: textToEmbedding16(text), embedder: 'fnv' }
+    const result = await pipe(cleaned, { pooling: 'mean', normalize: true })
+    const data = result.data
+    const vec = data instanceof Float32Array ? data : Float32Array.from(Array.from(data))
+    return { vector: project16(vec), embedder: 'minilm' }
+  } catch {
+    return { vector: textToEmbedding16(text), embedder: 'fnv' }
+  }
 }
 
 /** Derive a 16-dim semantic embedding from proposal text using MiniLM sentence-transformer.
- *  Falls back to textToEmbedding16 when the model is unavailable or on first-load latency. */
+ *  Falls back to textToEmbedding16 when the model is unavailable. */
 export async function sentenceToEmbedding16(text: string): Promise<number[]> {
-  const cleaned = text.toLowerCase().replace(/[^\w\s]/g, ' ').trim()
-  if (!cleaned) return new Array(16).fill(0)
-
-  try {
-    const pipe = await initTransformer()
-    if (!pipe) return textToEmbedding16(text)
-
-    const result = await pipe(cleaned, { pooling: 'mean', normalize: true })
-    const embedding = result.data as Float32Array
-    return project16(embedding)
-  } catch {
-    return textToEmbedding16(text)
-  }
+  return (await embedSentence(text)).vector
 }
 
 const NEURAL_DIMS = 16
