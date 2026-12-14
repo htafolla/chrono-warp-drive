@@ -220,14 +220,16 @@ async function checkBeacons(): Promise<BeaconStatus> {
     services[1] = stellar.ok;
   } catch { /* offline */ }
 
-  try {
-    const neural = await fetch(`${NEURAL_URL}/health`, { signal: AbortSignal.timeout(4000) });
-    if (neural.ok) {
-      services[2] = true;
-      const body = await neural.json();
-      if (body?.version) neuralVersion = body.version;
-    }
-  } catch { /* offline */ }
+  if (NEURAL_URL) {
+    try {
+      const neural = await fetch(`${NEURAL_URL}/health`, { signal: AbortSignal.timeout(4000) });
+      if (neural.ok) {
+        services[2] = true;
+        const body = await neural.json();
+        if (body?.version) neuralVersion = body.version;
+      }
+    } catch { /* offline */ }
+  }
 
   return { online, sun, services, neuralVersion };
 }

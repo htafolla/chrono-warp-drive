@@ -5,6 +5,7 @@ import { TDFComponents, TimeShiftMetrics, BlurrnV46Config } from '@/types/blurrn
 import { divineSL, humanFrameDisplaySL } from './divineFrame';
 import { PHI } from '@/lib/temporalCalculator';
 import { PHOTON_FACTOR } from './tlmConstants';
+import { blackHoleSequence } from './vortexMath';
 
 /**
  * Default v4.6 configuration aligned with breakthrough specifications
@@ -29,7 +30,7 @@ export const clampTDF = (tdf: number, maxValue: number = DEFAULT_V46_CONFIG.tdf_
  * Formula: (3 * voids * φ^n) % π
  */
 export const computeBlackHoleSequence = (voids: number, n: number, phi: number = PHI): number => {
-  return (3 * voids * Math.pow(phi, n)) % Math.PI;
+  return blackHoleSequence(voids, n, phi);
 };
 
 /**

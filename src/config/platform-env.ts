@@ -19,9 +19,8 @@ export const DYNAMO_MCP_URL = stripTrailingSlash(
 export const GOVERNANCE_ENDPOINT = `${DYNAMO_MCP_URL}/governance`;
 export const DYNAMO_CALL_CONNECTED_TOOL = `${DYNAMO_MCP_URL}/call_connected_tool`;
 
-export const NEURAL_FUSION_URL =
-  import.meta.env.VITE_NEURAL_FUSION_URL ??
-  'https://neural-fusion-backend-production.up.railway.app';
+const configuredNeuralFusion = import.meta.env.VITE_NEURAL_FUSION_URL
+export const NEURAL_FUSION_URL = typeof configuredNeuralFusion === 'string' ? configuredNeuralFusion.trim() : ''
 
 export const STELLAR_MCP_URL =
   import.meta.env.VITE_STELLAR_MCP_URL ??

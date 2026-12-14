@@ -126,10 +126,8 @@ export function harmonicOscillator(t: number): number {
   return Math.sin(2 * Math.PI * FREQ * t + Math.PI / PHI);
 }
 
-// Black hole sequence calculation
-export function blackHoleSequence(voids: number, n: number): number {
-  return ((L * voids) * Math.pow(PHI, n)) % Math.PI;
-}
+// Black hole sequence. One definition: src/lib/vortexMath.ts.
+export { blackHoleSequence } from './vortexMath';
 
 // Generate temporal rippel string
 export function generateRippel(time: number, tPTT_value: number, E_t: number): string {

@@ -34,6 +34,8 @@ import { baseMainnet, getPrivateKey, CONTRACT_ADDRESS, buildFallbackTransport, b
 import { asAddress, asBigint, asContainerPage, asOnChainContainer, containerIdOf, readContractView, writeContractTx } from './lib/looseContract.js'
 import { temporalManifold } from './lib/temporalManifold.js'
 import { L, PHI } from './lib/tlmConstants.js'
+import { blackHoleSequence, computePublicTdf, BLACK_HOLE_N_MAX } from './lib/vortexMath.js'
+import { isotopeIdFromTdf } from './lib/isotopeId.js'
 import {
   TextDerivedSignal,
   triangulateTexts,
@@ -110,7 +112,7 @@ function persistAuthFrom(c: Context): PersistHttpAuth {
   }
 }
 
-const NEURAL_FUSION_URL = process.env.NEURAL_FUSION_URL || 'https://neural-fusion-backend-production.up.railway.app'
+const NEURAL_FUSION_URL = process.env.NEURAL_FUSION_URL?.trim() ?? ''
 
 const containerStore: ContainerVortex[] = []
 let latestContainerHash = ZERO_CONTAINER_HASH
@@ -389,6 +391,7 @@ function temporalManifoldProposalHash(text: string): string {
 }
 
 async function fetchSunNeuralEmbedding(): Promise<number[] | undefined> {
+  if (!NEURAL_FUSION_URL) return undefined
   try {
     const res = await fetch(`${NEURAL_FUSION_URL}/process-current-sun`, {
       method: 'POST',
@@ -442,7 +445,7 @@ class FusedSignal extends IsotopicSignal {
 
   getIsotopeId(): string {
     const lead = Math.abs(this.compressedData[0] ?? 0);
-    return `blurrn-core-${Math.floor(lead / 1e6)}`;
+    return isotopeIdFromTdf(lead);
   }
 
   getVariantDelta(): number[] {
@@ -505,7 +508,7 @@ class TemporalBlurrnSignal extends IsotopicSignal {
   }
 
   getIsotopeId(): string {
-    return `blurrn-core-${Math.floor(this.tdfValue / 1e6)}`;
+    return isotopeIdFromTdf(this.tdfValue);
   }
 
   getVariantDelta(): number[] {
@@ -630,10 +633,6 @@ function harmonicOscillator(t: number): number {
   return Math.sin(2 * Math.PI * FREQ * t + Math.PI / PHI);
 }
 
-function blackHoleSequence(voids: number, n: number): number {
-  return ((L * voids) * Math.pow(PHI, n)) % Math.PI;
-}
-
 function validateTLM(phi: number): boolean {
   return Math.abs(phi - PHI) <= 1e-9;
 }
@@ -642,12 +641,16 @@ function validateTLM(phi: number): boolean {
 function computeFullTDF(
   T_c: number, P_s: number, E_t: number, delta_t: number,
   voids: number, bhs_n: number
-): { tptt: number; bhs: number; tdf: number; s_l: number } {
-  const tptt = tPTT(T_c, P_s, E_t, delta_t);
-  const bhs = blackHoleSequence(voids, bhs_n);
-  const tdf = tptt * TAU * (1 / bhs);
-  const s_l = tdf * PHI;
-  return { tptt, bhs, tdf, s_l };
+): { tptt: number; bhs: number; tdf: number; s_l: number; tdfRaw: string; tdfFingerprint: string } {
+  const pub = computePublicTdf({ T_c, P_s, E_t, delta_t, voids, bhs_n })
+  return {
+    tptt: pub.tptt,
+    bhs: pub.bhs,
+    tdf: pub.tdfValue,
+    s_l: pub.s_l,
+    tdfRaw: pub.tdfRaw,
+    tdfFingerprint: pub.tdfFingerprint,
+  }
 }
 
 // ===== Signal Store (in-memory, persists within a warm invocation) =====
@@ -809,7 +812,7 @@ Dynamo MCP (Blurrn) is a Temporal Displacement Engine providing tools for isotop
 ### 1. compute_tdf
 Full Temporal Displacement Factor chain: \`TDF = tPTT × TAU × (1 / BlackHole_Seq)\`.
 - **Inputs**: \`T_c\`, \`P_s\`, \`E_t\`, \`delta_t\`, \`voids\`, \`bhs_n\`
-- **Outputs**: \`tdfValue\`, \`S_L\`, \`tau\`, \`tPTT\`, \`BlackHole_Seq\`
+- **Outputs**: \`tdfValue\`, \`tdfRaw\` (decimal string), \`tdfFingerprint\`, \`S_L\`, \`tau\`, \`tPTT\`, \`BlackHole_Seq\`
 - **Example**: \`{"T_c":137,"P_s":1.0,"E_t":0.5,"delta_t":1e-6,"voids":7,"bhs_n":3}\`
 
 ### 2. emit_isotopic_signal
@@ -1156,7 +1159,7 @@ const TdfSchema = z.object({
   E_t: z.number().min(0).default(0.5),
   delta_t: z.number().positive().default(1e-6),
   voids: z.number().positive().default(7),
-  bhs_n: z.number().int().min(1).default(3),
+  bhs_n: z.number().int().min(1).max(BLACK_HOLE_N_MAX).default(3),
 })
 
 app.post('/compute_tdf', async (c: Context) => {
@@ -1164,10 +1167,12 @@ app.post('/compute_tdf', async (c: Context) => {
   if (!parsed.success) return fail(c, parsed.error.issues.map(i => i.message).join('; '))
 
   const { T_c, P_s, E_t, delta_t, voids, bhs_n } = parsed.data
-  const { tptt, bhs, tdf, s_l } = computeFullTDF(T_c, P_s, E_t, delta_t, voids, bhs_n)
+  const { tptt, bhs, tdf, s_l, tdfRaw, tdfFingerprint } = computeFullTDF(T_c, P_s, E_t, delta_t, voids, bhs_n)
 
   return ok(c, {
     tdfValue: tdf,
+    tdfRaw,
+    tdfFingerprint,
     S_L: s_l,
     tau: TAU,
     tPTT: tptt,
@@ -1314,7 +1319,7 @@ app.post('/compute_tptt', async (c: Context) => {
 // Tool 10: black_hole_sequence — standalone BlackHole_Seq
 const BhsSchema = z.object({
   voids: z.number().positive().default(7),
-  n: z.number().int().min(1).default(3),
+  n: z.number().int().min(1).max(BLACK_HOLE_N_MAX).default(3),
 })
 
 app.post('/black_hole_sequence', async (c: Context) => {
@@ -1435,12 +1440,19 @@ app.post('/', async (c: Context) => {
 
 // Health
 app.get('/health', (c: Context) => {
+  const commit =
+    process.env.RAILWAY_GIT_COMMIT_SHA ||
+    process.env.GIT_SHA ||
+    process.env.GITHUB_SHA ||
+    process.env.COMMIT_SHA ||
+    null
   return c.json({
     status: 'ok',
     name: 'blurrn-mcp',
     version: '4.8.3',
     tools: 20,
     storedSignals: signalStore.size,
+    commit,
   })
 })
 
@@ -1524,13 +1536,25 @@ app.get('/list_isotopes', (c: Context) => {
   return c.json({ success: true, isotopes: [...std, ...blurrn] })
 })
 
+function boundedExponent(value: unknown, fallback: number): number | null {
+  const n = value === undefined ? fallback : Number(value)
+  if (!Number.isInteger(n) || n < 1 || n > BLACK_HOLE_N_MAX) return null
+  return n
+}
+
 app.get('/compute_tdf', (c: Context) => {
   const p = getQueryParams(c)
-  const { tptt, bhs, tdf, s_l } = computeFullTDF(
-    p.T_c ?? 137, p.P_s ?? 1.0, p.E_t ?? 0.5, p.delta_t ?? 1e-6,
-    p.voids ?? 7, p.bhs_n ?? 3,
-  )
-  return c.json({ success: true, tdfValue: tdf, S_L: s_l, tau: TAU, tPTT: tptt, BlackHole_Seq: bhs })
+  const bhsN = boundedExponent(p.bhs_n, 3)
+  if (bhsN === null) return fail(c, `bhs_n must be an integer from 1 to ${BLACK_HOLE_N_MAX}`)
+  try {
+    const { tptt, bhs, tdf, s_l, tdfRaw, tdfFingerprint } = computeFullTDF(
+      p.T_c ?? 137, p.P_s ?? 1.0, p.E_t ?? 0.5, p.delta_t ?? 1e-6,
+      p.voids ?? 7, bhsN,
+    )
+    return c.json({ success: true, tdfValue: tdf, tdfRaw, tdfFingerprint, S_L: s_l, tau: TAU, tPTT: tptt, BlackHole_Seq: bhs })
+  } catch (err) {
+    return fail(c, err instanceof Error ? err.message : 'invalid TDF')
+  }
 })
 
 app.get('/compute_tptt', (c: Context) => {
@@ -1541,8 +1565,14 @@ app.get('/compute_tptt', (c: Context) => {
 
 app.get('/black_hole_sequence', (c: Context) => {
   const p = getQueryParams(c)
-  const result = blackHoleSequence(p.voids ?? 7, p.n ?? 3)
-  return c.json({ success: true, BlackHole_Seq: result })
+  const n = boundedExponent(p.n, 3)
+  if (n === null) return fail(c, `n must be an integer from 1 to ${BLACK_HOLE_N_MAX}`)
+  try {
+    const result = blackHoleSequence(p.voids ?? 7, n)
+    return c.json({ success: true, BlackHole_Seq: result })
+  } catch (err) {
+    return fail(c, err instanceof Error ? err.message : 'invalid BlackHole_Seq')
+  }
 })
 
 app.get('/validate_tlm', (c: Context) => {
@@ -1638,7 +1668,7 @@ const TOOL_DEFINITIONS = [
   {
     name: 'govern_with_solar',
     description: 'Enhanced governance with real-time solar context from NOAA GOES. Uses the Solar Isotopic Hammer (bag-of-words XOR + Gaussian similarity) for per-proposal resonance scoring. Optionally accepts spectralQuality from NeuralFusion as a 5th resonance dimension. Accepts a raw proposal string OR a structuredDerivativeProposal object (with summary field). persistToChain writes a non-REJECT verdict and returns temporalContainer.containerId. That requires the operator Bearer key or an x402 exact 0.01 USDC payment on Base (PAYMENT-SIGNATURE header or x402Payment).',
-    inputSchema: { type: 'object', properties: { proposal: { type: 'string', minLength: 10, description: 'Governance proposal text (alternative to structuredProposal)' }, structuredProposal: { type: 'object', description: 'Structured derivative proposal with summary, intent, stateDelta (alternative to proposal string)' }, baseVoteWeight: { type: 'number', default: 1.0, description: 'Base vote weight (0.5-1.5)' }, sharePublicly: { type: 'boolean', default: false, description: 'If true, adds this proposal to the public feed (GET /public_feed)' }, persistToChain: { type: 'boolean', default: false, description: 'When true, persist a non-REJECT verdict and return temporalContainer.containerId. Requires the operator Bearer key or an x402 exact USDC payment on Base (0.01 USDC).' }, x402Payment: { type: 'string', description: 'Base64 x402 v2 PAYMENT-SIGNATURE payload for persistToChain. Exact scheme, eip155:8453, Base USDC, 10000 atomic units (0.01 USDC) to the vortex treasury. Same credential as the PAYMENT-SIGNATURE header.' }, paymentId: { type: 'string', description: 'EIP-3009 nonce of a server-side paid-unfulfilled record. Resume requires this, payer, and the same proposal. A settle tx hash is not a credential.' }, payer: { type: 'string', description: 'Payer (from) bound to that paid-unfulfilled record.' }, spectralQuality: { type: 'number', description: 'Optional NeuralFusion spectral quality (0-1). When provided, used as 5th resonance dimension at 10% weight. Weights rebalance to 0.18/0.18/0.27/0.27/0.10. When absent, 4D formula 0.20/0.20/0.30/0.30 applies.' }, timestamp: { type: 'number', description: 'Evaluation time in ms. Defaults to now, is returned as evaluatedAt, and is the clock mixed into the 7D TDF nonce. The same timestamp reproduces the verdict.' } }, required: [] },
+    inputSchema: { type: 'object', properties: { proposal: { type: 'string', minLength: 10, description: 'Governance proposal text (alternative to structuredProposal)' }, structuredProposal: { type: 'object', description: 'Structured derivative proposal with summary, intent, stateDelta (alternative to proposal string)' }, baseVoteWeight: { type: 'number', default: 1.0, description: 'Base vote weight (0.5-1.5)' }, sharePublicly: { type: 'boolean', default: false, description: 'If true, adds this proposal to the public feed (GET /public_feed)' }, persistToChain: { type: 'boolean', default: false, description: 'When true, persist a non-REJECT verdict and return temporalContainer.containerId. Requires the operator Bearer key or an x402 exact USDC payment on Base (0.01 USDC).' }, x402Payment: { type: 'string', description: 'Base64 x402 v2 PAYMENT-SIGNATURE payload for persistToChain. Exact scheme, eip155:8453, Base USDC, 10000 atomic units (0.01 USDC) to the vortex treasury. Same credential as the PAYMENT-SIGNATURE header.' }, paymentId: { type: 'string', description: 'EIP-3009 nonce of a server-side paid-unfulfilled record. Resume requires this, payer, and the same proposal. A settle tx hash is not a credential.' }, payer: { type: 'string', description: 'Payer (from) bound to that paid-unfulfilled record.' }, spectralQuality: { type: 'number', description: 'Optional NeuralFusion spectral quality (0-1). When provided, used as 5th resonance dimension at 10% weight. Weights rebalance to 0.18/0.18/0.27/0.27/0.10. When absent, 4D formula 0.20/0.20/0.30/0.30 applies.' }, timestamp: { type: 'number', description: 'Evaluation time in ms. Defaults to now, is returned as evaluatedAt, and is the clock mixed into the 7D TDF nonce. The same timestamp reproduces the verdict.' }, dryRun: { type: 'boolean', default: false, description: 'When true, skip the Redis history write. GOVERN_REDIS_WRITE=0 skips that write for every caller. persistToChain is unchanged.' } }, required: [] },
   },
   {
     name: 'call_connected_tool',
@@ -1674,11 +1704,11 @@ function mcpError(id: any, code: number, message: string, data?: any) {
 // Map tool calls to actual handlers
 export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
   compute_tdf: (args: any) => {
-    const { tptt, bhs, tdf, s_l } = computeFullTDF(
+    const { tptt, bhs, tdf, s_l, tdfRaw, tdfFingerprint } = computeFullTDF(
       args.T_c ?? 137, args.P_s ?? 1.0, args.E_t ?? 0.5, args.delta_t ?? 1e-6,
       args.voids ?? 7, args.bhs_n ?? 3,
     )
-    return { tdfValue: tdf, S_L: s_l, tau: TAU, tPTT: tptt, BlackHole_Seq: bhs }
+    return { tdfValue: tdf, tdfRaw, tdfFingerprint, S_L: s_l, tau: TAU, tPTT: tptt, BlackHole_Seq: bhs }
   },
   emit_isotopic_signal: (args: any) => emitIsotopic(args),
   cross_correlate: async (args: any) => {
@@ -1796,7 +1826,8 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
     const sunNeuralEmbedding = args?.sunNeuralEmbedding !== undefined ? args.sunNeuralEmbedding : await fetchSunNeuralEmbedding()
 
     const clock = readClock(args?.timestamp)
-    return dynamoSolarGovernance.enhanceGovernanceDecision(proposalText, baseVoteWeight, sharePublicly, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs)
+    const recordHistory = args?.dryRun !== true && args?.recordHistory !== false && process.env.GOVERN_REDIS_WRITE !== '0'
+    return dynamoSolarGovernance.enhanceGovernanceDecision(proposalText, baseVoteWeight, sharePublicly, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory)
   },
   call_connected_tool: async (args: any) => {
     const toolName = args?.tool_name
@@ -2150,7 +2181,8 @@ app.post('/govern_with_solar', async (c: Context) => {
   } catch (err) {
     return c.json({ success: false, error: err instanceof Error ? err.message : 'invalid timestamp' }, 400)
   }
-  const result = await dynamoSolarGovernance.enhanceGovernanceDecision(governedProposal, body.baseVoteWeight ?? 1.0, body.sharePublicly === true, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs)
+  const recordHistory = body.dryRun !== true && body.recordHistory !== false && process.env.GOVERN_REDIS_WRITE !== '0'
+  const result = await dynamoSolarGovernance.enhanceGovernanceDecision(governedProposal, body.baseVoteWeight ?? 1.0, body.sharePublicly === true, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory)
 
   if (receiptRequest) {
     const recommendation = result.recommendation

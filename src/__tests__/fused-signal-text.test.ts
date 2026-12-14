@@ -8,8 +8,8 @@ describe('FusedSignal reads the embedding', () => {
     for (const make of makers) {
       const left = make([1_500_000, 3, 0.2])
       const right = make([4_200_000, 9, 0.4])
-      expect(left.getIsotopeId()).toBe('blurrn-core-1')
-      expect(right.getIsotopeId()).toBe('blurrn-core-4')
+      expect(left.getIsotopeId()).toBe('blurrn-core-1500000')
+      expect(right.getIsotopeId()).toBe('blurrn-core-4200000')
       expect(left.getIsotopeId()).not.toBe('fused-core')
       const cross = left.crossCorrelate(right)
       expect(cross.strength).not.toBe(0.95)

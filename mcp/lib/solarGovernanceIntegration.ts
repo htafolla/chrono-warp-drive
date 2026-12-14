@@ -8,7 +8,7 @@ import { solarDataFetcher, SolarData } from './solarDataFetcher.js'
 import { TemporalBlurrnSignal } from './temporalBlurrnSignal.js'
 import { computeFullTDF, VortexTdfParams } from './vortexMath.js'
 import { runKuramotoCoupling } from './kuramotoOscillators.js'
-import { computeWaveResonance, computeHybridResonance, computeFullBoxResonance, computeCalibratedWaveVortex, tdfToEmbedding16, textToEmbedding16, sentenceToEmbedding16 } from './wavePropagation.js'
+import { computeWaveResonance, computeHybridResonance, computeFullBoxResonance, computeCalibratedWaveVortex, sentenceToEmbedding16 } from './wavePropagation.js'
 import { computeGematriaVortex, DEFAULT_SOLAR_GEMATRIA_TEXT } from './gematriaEngine.js'
 import { computeTrinitariumOverlay, computeTrinitariumGematriaFusion } from './trinitariumMoralOverlay.js'
 import { TextDerivedSignal, crossTexts, resolveTimestampMs } from './signalFromText.js'
@@ -76,14 +76,25 @@ function deriveProposalCodexParams(words: string[], solarData: SolarData, timest
   return { T_c, P_s, E_t, delta_t, voids, bhs_n }
 }
 
+/** X-ray long flux (W/m²) → P_s.
+ *  Below M1 (1e-5) the linear map xray*1e7 stands, floored at 0.1.
+ *  M1 and above continue on log10, so X-class flares do not share one value.
+ *  M1 → 100, X1 → 200, X10 → 300. A missing reading stays NaN.
+ */
+export function solarPowerSpectral(xrayLong: number): number {
+  if (typeof xrayLong !== 'number' || !Number.isFinite(xrayLong)) return Number.NaN
+  if (xrayLong <= 0) return 0.1
+  if (xrayLong < 1e-5) return Math.max(xrayLong * 1e7, 0.1)
+  return 100 * (1 + Math.log10(xrayLong / 1e-5))
+}
+
 function deriveSolarCodexParams(solarData: SolarData): VortexTdfParams {
   const activityOrdinal = ACTIVITY_ORDINAL[solarData.activityLevel] ?? 1
 
   // T_c: Solar activity scales the perceived time constant
   const T_c = 0.5 + (activityOrdinal / 6)
 
-  // P_s: X-ray flux as power spectral (clamped to 0.1–100 range)
-  const P_s = Math.max(Math.min(solarData.xray.long * 1e7, 100), 0.1)
+  const P_s = solarPowerSpectral(solarData.xray.long)
 
   // E_t: Proton spectral index as entropy (higher index = more energetic = higher entropy)
   const E_t = 0.1 + ((solarData.particles.spectralIndex || 0) / 10)

@@ -4,6 +4,7 @@
 
 import { IsotopicSignal, CorrelationResult, TriangulationResult, FusedSignal, IsotopicFingerprint } from './isotopicSignal.js';
 import { PHI, PHOTON_FACTOR } from './tlmConstants.js';
+import { isotopeIdFromTdf } from './isotopeId.js';
 
 export { FusedSignal };
 const TAU = 0.865;
@@ -34,7 +35,7 @@ export class TemporalBlurrnSignal extends IsotopicSignal {
   }
 
   getIsotopeId(): string {
-    return `blurrn-core-${Math.floor(this.tdfValue / 1e6)}`;
+    return isotopeIdFromTdf(this.tdfValue);
   }
 
   getVariantDelta(): number[] {

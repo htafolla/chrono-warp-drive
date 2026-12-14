@@ -1,6 +1,7 @@
 // src/lib/temporalBlurrnSignal.ts
 import { IsotopicSignal, CorrelationResult, TriangulationResult, FusedSignal } from './isotopicSignal';
 import { PHI } from './tlmConstants';
+import { isotopeIdFromTdf } from './isotopeId';
 
 export { FusedSignal };
 const TAU = 0.865;
@@ -29,7 +30,7 @@ export class TemporalBlurrnSignal extends IsotopicSignal {
   }
 
   getIsotopeId(): string {
-    return `blurrn-core-${Math.floor(this.tdfValue / 1e6)}`;
+    return isotopeIdFromTdf(this.tdfValue);
   }
 
   getVariantDelta(): number[] {

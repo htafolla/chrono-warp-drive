@@ -6,7 +6,7 @@ import { solarDataFetcher, SolarData } from './solarDataFetcher';
 import { TemporalBlurrnSignal } from './temporalBlurrnSignal';
 import { computeFullTDF, VortexTdfParams } from './vortexMath';
 import { runKuramotoCoupling } from './kuramotoOscillators';
-import { computeWaveResonance, computeHybridResonance, computeFullBoxResonance, computeCalibratedWaveVortex, tdfToEmbedding16, textToEmbedding16 } from './wavePropagation';
+import { computeWaveResonance, computeHybridResonance, computeFullBoxResonance, computeCalibratedWaveVortex, textToEmbedding16 } from './wavePropagation';
 import { computeGematriaVortex, DEFAULT_SOLAR_GEMATRIA_TEXT } from './gematriaEngine';
 import { computeTrinitariumOverlay, computeTrinitariumGematriaFusion } from './trinitariumMoralOverlay';
 
@@ -57,11 +57,23 @@ function deriveProposalCodexParams(words: string[], solarData: SolarData): Vorte
   return { T_c, P_s, E_t, delta_t, voids, bhs_n }
 }
 
+/** X-ray long flux (W/m²) → P_s.
+ *  Below M1 (1e-5) the linear map xray*1e7 stands, floored at 0.1.
+ *  M1 and above continue on log10, so X-class flares do not share one value.
+ *  M1 → 100, X1 → 200, X10 → 300. A missing reading stays NaN.
+ */
+export function solarPowerSpectral(xrayLong: number): number {
+  if (typeof xrayLong !== 'number' || !Number.isFinite(xrayLong)) return Number.NaN
+  if (xrayLong <= 0) return 0.1
+  if (xrayLong < 1e-5) return Math.max(xrayLong * 1e7, 0.1)
+  return 100 * (1 + Math.log10(xrayLong / 1e-5))
+}
+
 function deriveSolarCodexParams(solarData: SolarData): VortexTdfParams {
   const activityOrdinal = ACTIVITY_ORDINAL[solarData.activityLevel] ?? 1
 
   const T_c = 0.5 + (activityOrdinal / 6)
-  const P_s = Math.max(Math.min(solarData.xray.long * 1e7, 100), 0.1)
+  const P_s = solarPowerSpectral(solarData.xray.long)
   const E_t = 0.1 + ((solarData.particles.spectralIndex || 0) / 10)
   const delta_t = 1 + activityOrdinal * 2
   const voids = 3 + activityOrdinal

@@ -4,6 +4,7 @@
 
 import { computeFullTDF } from './vortexMath.js'
 import { PHI } from './tlmConstants.js'
+import { isotopeIdFromTdf } from './isotopeId.js'
 
 /** τ = 0.865 — documentation/docs/mathematical-reference.md:14 */
 const TAU = 0.865
@@ -47,7 +48,7 @@ export class TextDerivedSignal {
   getPhaseCoherence(): number { return this.phaseCoherence }
 
   getIsotopeId(): string {
-    return `blurrn-core-${Math.floor(this.tdfValue / 1e6)}`
+    return isotopeIdFromTdf(this.tdfValue)
   }
 
   /** variantDelta[0] = TDF mod 10⁶ — documentation/docs/mathematical-reference.md:533 */
@@ -267,6 +268,6 @@ export function fuseTexts(contents: string[]): { fusedEmbedding: number[]; fused
   const lead = fusedEmbedding[0] ?? 0
   const fusedIsotopeId = fusedEmbedding.length === 0
     ? 'blurrn-core-0'
-    : `blurrn-core-${Math.floor(Math.abs(lead / PHI) / 1e6)}`
+    : isotopeIdFromTdf(Math.abs(lead) / PHI)
   return { fusedEmbedding, fusedIsotopeId }
 }
