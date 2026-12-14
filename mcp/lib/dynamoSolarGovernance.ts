@@ -112,6 +112,10 @@ export interface EnhancedGovernanceDecision {
   gematriaDigitalRootFR: number
   gematriaResonance: number
   gematriaTDF: number
+  solarGematriaText?: string
+  solarGematriaResonance?: number
+  fusionSealed?: number
+  scoreSpecVersion?: string
   trinitariumMoralScore?: number
   trinitariumVirtueAlignment?: number
   trinitariumHarmPotential?: number
@@ -292,13 +296,17 @@ export class DynamoSolarGovernance {
     evaluatedAtMs?: number,
     recordHistory: boolean = true,
     pinned?: PinnedSolarSnapshot | { snapshotHash: string },
+    sealed = false,
+    riskLevel?: 'low' | 'medium' | 'high',
   ): Promise<EnhancedGovernanceDecision> {
     const clock = resolveTimestampMs(evaluatedAtMs)
     const verifyOnly = pinned !== undefined
     const solarData = await loadGovernSolar(pinned)
     const solarContext = await solarGovernance.getSolarContextForGovernance(solarData)
+    const sealedQuality = sealed ? undefined : spectralQuality
+    const sealedSun = sealed ? undefined : sunNeuralEmbedding
 
-    const hammer = await solarGovernance.getProposalSolarIsotopicResonance(originalRecommendation, spectralQuality, sunNeuralEmbedding, clock.timestampMs, solarData)
+    const hammer = await solarGovernance.getProposalSolarIsotopicResonance(originalRecommendation, sealedQuality, sealedSun, clock.timestampMs, solarData, sealed, sealed ? undefined : riskLevel)
 
     const adjustedVoteWeight = Math.max(0.5, Math.min(1.5, baseVoteWeight + solarContext.solarActivityModifier + hammer.activityModifier * 0.5))
 
@@ -526,6 +534,10 @@ export class DynamoSolarGovernance {
       gematriaDigitalRootEO: hammer.gematriaDigitalRootEO,
       gematriaDigitalRootFR: hammer.gematriaDigitalRootFR,
       gematriaResonance: hammer.gematriaResonance,
+      solarGematriaText: hammer.solarGematriaText,
+      solarGematriaResonance: hammer.solarGematriaResonance,
+      fusionSealed: hammer.fusionSealed,
+      scoreSpecVersion: hammer.scoreSpecVersion,
       gematriaTDF: hammer.gematriaTDF,
       trinitariumMoralScore: hammer.trinitariumMoralScore,
       trinitariumVirtueAlignment: hammer.trinitariumVirtueAlignment,

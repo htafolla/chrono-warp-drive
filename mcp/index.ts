@@ -1868,13 +1868,14 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
     const proposalSource = structuredInput?.source || 'human'
     const baseVoteWeight = Math.max(0.5, Math.min(1.5, Number(args?.baseVoteWeight ?? 1)))
     const sharePublicly = args?.sharePublicly === true
-    const spectralQuality = args?.spectralQuality !== undefined ? Number(args.spectralQuality) : undefined
-    const sunNeuralEmbedding = args?.sunNeuralEmbedding !== undefined ? args.sunNeuralEmbedding : await fetchSunNeuralEmbedding()
+    const sealed = args?.sealed === true
+    const spectralQuality = sealed || args?.spectralQuality === undefined ? undefined : Number(args.spectralQuality)
+    const sunNeuralEmbedding = sealed ? undefined : (args?.sunNeuralEmbedding !== undefined ? args.sunNeuralEmbedding : await fetchSunNeuralEmbedding())
 
     const clock = readClock(args?.timestamp)
     const recordHistory = args?.dryRun !== true && args?.recordHistory !== false && process.env.GOVERN_REDIS_WRITE !== '0'
     try {
-      return await dynamoSolarGovernance.enhanceGovernanceDecision(proposalText, baseVoteWeight, sharePublicly, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory, pinnedSolarFrom(args ?? {}))
+      return await dynamoSolarGovernance.enhanceGovernanceDecision(proposalText, baseVoteWeight, sharePublicly, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory, pinnedSolarFrom(args ?? {}), sealed)
     } catch (err) {
       if (err instanceof SolarSnapshotRejected) throw new ToolInputError(err.message)
       throw err
@@ -2238,8 +2239,9 @@ app.post('/govern_with_solar', async (c: Context) => {
       return c.json(priorSave)
     }
   }
-  const spectralQuality = body.spectralQuality !== undefined ? Number(body.spectralQuality) : undefined
-  const sunNeuralEmbedding = body.sunNeuralEmbedding !== undefined ? body.sunNeuralEmbedding : await fetchSunNeuralEmbedding()
+  const sealed = body.sealed === true
+  const spectralQuality = sealed || body.spectralQuality === undefined ? undefined : Number(body.spectralQuality)
+  const sunNeuralEmbedding = sealed ? undefined : (body.sunNeuralEmbedding !== undefined ? body.sunNeuralEmbedding : await fetchSunNeuralEmbedding())
   let clock
   try {
     clock = readClock(body.timestamp)
@@ -2249,7 +2251,7 @@ app.post('/govern_with_solar', async (c: Context) => {
   const recordHistory = body.dryRun !== true && body.recordHistory !== false && process.env.GOVERN_REDIS_WRITE !== '0'
   let result
   try {
-    result = await dynamoSolarGovernance.enhanceGovernanceDecision(governedProposal, body.baseVoteWeight ?? 1.0, body.sharePublicly === true, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory, pinnedSolarFrom(body))
+    result = await dynamoSolarGovernance.enhanceGovernanceDecision(governedProposal, body.baseVoteWeight ?? 1.0, body.sharePublicly === true, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory, pinnedSolarFrom(body), sealed)
   } catch (err) {
     if (err instanceof SolarSnapshotRejected) {
       return c.json({ success: false, error: err.message }, 400)

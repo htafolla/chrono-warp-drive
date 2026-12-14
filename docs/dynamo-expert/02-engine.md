@@ -429,6 +429,8 @@ So a text with no concern words has `harmPotential = 1` and on-chain `moralSafet
 
 Fusion `round(TMO · gematria · 100) / 100`. Tension from TMO alone: `≥ 0.60` Aligned, `≥ 0.40` Mild, `≥ 0.25` Significant, else Critical. The 0xRay force-REJECT / downgrade is specified in the current-state doc and pointed at `stringray/src/governance/`, which is not in this repository. This repo computes the label and stores it. It does not apply the override.
 
+`scoreSpecVersion` `sun-gematria-tdf-v1` adds shadow fields. `solarGematriaText` spells `solarReferenceTdf` as English digit words and `computeGematriaVortex` compares the proposal to that text. `fusionSealed` is `round(TMO · solarGematriaResonance · 100) / 100`. The fixed sentence still feeds `gematriaResonance`, the moral bonus, the stored fusion, and the container digest. `sealed: true` drops `sunNeuralEmbedding`, `spectralQuality`, and `riskLevel`. None of the shadow fields enter the verdict.
+
 `scorePatterns` for sacred affinity is a different function: `min(1, matches / (patternCount · 0.30))`. It is not the group fraction.
 
 ---
