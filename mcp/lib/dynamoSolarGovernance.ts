@@ -136,8 +136,19 @@ const resonanceHistory: Map<string, Array<{ score: number; timestamp: string }>>
 
 // ── Redis-backed history (durable across deploys) ──
 
+let governanceHistoryWrites = 0
+
+export function governanceHistoryWriteCount(): number {
+  return governanceHistoryWrites
+}
+
+export function resetGovernanceHistoryWriteCount(): void {
+  governanceHistoryWrites = 0
+}
+
 /** Push a full query+response entry to Redis history. */
 async function storeInRedis(entry: HistoryEntry): Promise<void> {
+  governanceHistoryWrites += 1
   try {
     const client = await getRedisClient()
     if (!client) return
@@ -262,6 +273,7 @@ export class DynamoSolarGovernance {
     sunNeuralEmbedding?: number[],
     source: string = 'human',
     evaluatedAtMs?: number,
+    recordHistory: boolean = true,
   ): Promise<EnhancedGovernanceDecision> {
     const clock = resolveTimestampMs(evaluatedAtMs)
     const solarContext = await solarGovernance.getSolarContextForGovernance()
@@ -514,12 +526,15 @@ export class DynamoSolarGovernance {
       evaluatedAtMs: clock.timestampMs,
     }
 
-    // Persist every query+response to Redis for durable history
-    storeInRedis({
-      proposal: originalRecommendation,
-      timestamp: now.toISOString(),
-      response: result,
-    })
+    // History write is opt-out. dryRun / recordHistory false, or GOVERN_REDIS_WRITE=0, skips Redis.
+    const writeHistory = recordHistory && process.env.GOVERN_REDIS_WRITE !== '0'
+    if (writeHistory) {
+      storeInRedis({
+        proposal: originalRecommendation,
+        timestamp: now.toISOString(),
+        response: result,
+      })
+    }
 
     return result
   }

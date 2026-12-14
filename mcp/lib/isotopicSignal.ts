@@ -1,6 +1,8 @@
 // mcp/lib/isotopicSignal.ts
 // Exact mirror of src/lib/isotopicSignal.ts for the vortex implementation.
 
+import { isotopeIdFromTdf } from './isotopeId.js'
+
 export interface CorrelationResult {
   strength: number;
   lag: number;
@@ -46,7 +48,7 @@ export class FusedSignal extends IsotopicSignal {
 
   getIsotopeId(): string {
     const lead = Math.abs(this.compressedData[0] ?? 0);
-    return `blurrn-core-${Math.floor(lead / 1e6)}`;
+    return isotopeIdFromTdf(lead);
   }
 
   getVariantDelta(): number[] {
