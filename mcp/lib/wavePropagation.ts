@@ -123,8 +123,11 @@ let deadlinesMissed = 0
 let loadGeneration = 0
 let lastEmbedder: SentenceEmbedder = 'fnv'
 let abandonCount = 0
+let capRetryAt = 0
 const HUNG_DEADLINES = 3
 const MAX_ABANDONS = 3
+const CAP_RETRY_MS = process.env.VITEST === 'true' ? 50 : 15 * 60 * 1000
+let capRetryMs = CAP_RETRY_MS
 let loading: Promise<SentencePipe> | null = null
 let loaderOverride: (() => Promise<SentencePipe>) | null = null
 
@@ -213,11 +216,12 @@ export function sentenceEmbedderAbandons(): number {
 
 export function setSentencePipeLoaderForTests(
   loader: (() => Promise<SentencePipe>) | null,
-  timing?: { initMs?: number; retryMs?: number },
+  timing?: { initMs?: number; retryMs?: number; capRetryMs?: number },
 ): void {
   loaderOverride = loader
   if (timing?.initMs !== undefined) transformerInitMs = timing.initMs
   if (timing?.retryMs !== undefined) transformerRetryMs = timing.retryMs
+  if (timing?.capRetryMs !== undefined) capRetryMs = timing.capRetryMs
   transformerPipe = null
   transformerPromise = null
   loading = null
@@ -227,11 +231,17 @@ export function setSentencePipeLoaderForTests(
   retryAt = 0
   lastEmbedder = 'fnv'
   abandonCount = 0
+  capRetryAt = 0
 }
 
 async function initTransformer(): Promise<any> {
   if (transformerPipe) return transformerPipe
-  if (abandonCount >= MAX_ABANDONS) return null
+  if (abandonCount >= MAX_ABANDONS) {
+    if (Date.now() < capRetryAt) return null
+    abandonCount = 0
+    deadlinesMissed = 0
+    loadGaveUp = false
+  }
   if (loading) {
     const abandon = notePendingDeadline()
     if (!abandon) {
@@ -255,15 +265,17 @@ async function initTransformer(): Promise<any> {
   transformerLoading = true
   attempt.then(
     (loaded) => {
-      if (generation !== loadGeneration || loading !== attempt) return
-      loading = null
-      transformerPromise = null
-      transformerLoading = false
-      loadGaveUp = false
+      if (!loaded || transformerPipe) return
+      transformerPipe = loaded
+      retryAt = 0
+      capRetryAt = 0
+      abandonCount = 0
       deadlinesMissed = 0
-      if (loaded) {
-        transformerPipe = loaded
-        retryAt = 0
+      loadGaveUp = false
+      if (loading === attempt) {
+        loading = null
+        transformerPromise = null
+        transformerLoading = false
       }
     },
     (err: unknown) => {
@@ -309,6 +321,11 @@ function abandonPending(): void {
   loadGaveUp = false
   deadlinesMissed = 0
   abandonCount += 1
+  if (abandonCount === MAX_ABANDONS) {
+    capRetryAt = Date.now() + capRetryMs
+    const until = new Date(capRetryAt).toISOString()
+    process.stderr.write(`[sentenceToEmbedding16] MiniLM hit ${abandonCount} abandoned loads. Staying on FNV until ${until}.\n`)
+  }
 }
 
 async function beginSentencePipe(): Promise<SentencePipe> {

@@ -417,6 +417,64 @@ describe('MiniLM init does not hang', () => {
       wavePropagation.setSentencePipeLoaderForTests(null)
     }
   })
+
+  it('adopts a late success after the cap and logs the stop', async () => {
+    const notes: string[] = []
+    const write = process.stderr.write.bind(process.stderr)
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      notes.push(String(chunk))
+      return true
+    }) as typeof process.stderr.write
+    const resolvers: Array<(pipe: () => Promise<{ data: Float32Array }>) => void> = []
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      return new Promise((resolve) => {
+        resolvers.push(resolve)
+      })
+    }, { initMs: 15, retryMs: 10_000, capRetryMs: 10_000 })
+    try {
+      let guard = 0
+      while (wavePropagation.sentenceEmbedderAbandons() < 3 && guard < 20) {
+        await wavePropagation.embedSentence('surge pivot chrono')
+        guard += 1
+      }
+      expect(notes.some((line) => line.includes('abandoned loads'))).toBe(true)
+      const callsAtCap = calls
+      resolvers[0](async () => ({ data: new Float32Array(4).fill(0.1) }))
+      await new Promise((resolve) => setTimeout(resolve, 15))
+      const adopted = await wavePropagation.embedSentence('surge pivot chrono')
+      expect(calls).toBe(callsAtCap)
+      expect(adopted.embedder).toBe('minilm')
+      expect(wavePropagation.sentenceEmbedderLoad()).toBe('ready')
+    } finally {
+      process.stderr.write = write
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+  })
+
+  it('starts a new load after the cap backoff', async () => {
+    let calls = 0
+    wavePropagation.setSentencePipeLoaderForTests(() => {
+      calls += 1
+      return new Promise(() => {})
+    }, { initMs: 15, retryMs: 10_000, capRetryMs: 30 })
+    try {
+      let guard = 0
+      while (wavePropagation.sentenceEmbedderAbandons() < 3 && guard < 20) {
+        await wavePropagation.embedSentence('surge pivot chrono')
+        guard += 1
+      }
+      const callsAtCap = calls
+      await wavePropagation.embedSentence('surge pivot chrono')
+      expect(calls).toBe(callsAtCap)
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      await wavePropagation.embedSentence('surge pivot chrono')
+      expect(calls).toBe(callsAtCap + 1)
+    } finally {
+      wavePropagation.setSentencePipeLoaderForTests(null)
+    }
+  })
 })
 
 describe('health commit', () => {
