@@ -4,7 +4,7 @@
 // The mapping layer derives Codex parameters (T_c, P_s, E_t, delta_t, voids, bhs_n)
 // from proposal text and NOAA solar data.
 
-import { solarDataFetcher, SolarData } from './solarDataFetcher.js'
+import { solarDataFetcher, solarProvenance, type SolarData, type SolarProvenance } from './solarDataFetcher.js'
 import { TemporalBlurrnSignal } from './temporalBlurrnSignal.js'
 import { computeFullTDF, VortexTdfParams } from './vortexMath.js'
 import { runKuramotoCoupling } from './kuramotoOscillators.js'
@@ -251,13 +251,15 @@ export interface StructuralResonanceResult {
   measurementFailed?: boolean
   evaluatedAt: string
   evaluatedAtMs: number
+  solarProvenance?: SolarProvenance
 }
 
 export class SolarGovernanceIntegration {
 
-  async getSolarContextForGovernance(): Promise<SolarGovernanceContext> {
+  async getSolarContextForGovernance(provided?: SolarData | null): Promise<SolarGovernanceContext> {
     try {
-      const solarData = await solarDataFetcher.fetchCurrentSolarData()
+      if (provided === null) throw new Error('solar unavailable')
+      const solarData = provided ?? await solarDataFetcher.fetchCurrentSolarData()
 
       // Generic solar context (activity level + modifier only).
       // The real per-proposal resonance is the calculated solar isotopic hammer
@@ -314,10 +316,11 @@ export class SolarGovernanceIntegration {
    * When provided, the 4D weights rebalance to 0.18/0.18/0.27/0.27 to make room.
    * When absent, the original 4D formula (0.20/0.20/0.30/0.30) is used.
    */
-  async getProposalSolarIsotopicResonance(proposal: string, spectralQuality?: number, sunNeuralEmbedding?: number[], evaluatedAtMs?: number): Promise<StructuralResonanceResult> {
+  async getProposalSolarIsotopicResonance(proposal: string, spectralQuality?: number, sunNeuralEmbedding?: number[], evaluatedAtMs?: number, provided?: SolarData | null): Promise<StructuralResonanceResult> {
     const clock = resolveTimestampMs(evaluatedAtMs)
     try {
-      const solarData = await solarDataFetcher.fetchCurrentSolarData()
+      if (provided === null) throw new Error('solar unavailable')
+      const solarData = provided ?? await solarDataFetcher.fetchCurrentSolarData()
 
       const normalized = normalizeProposalText(proposal || 'empty-proposal')
       const words = normalized ? normalized.split(/\s+/).filter(w => w.length > 0) : []
@@ -508,6 +511,7 @@ export class SolarGovernanceIntegration {
         moralNumerologicalTension,
         evaluatedAt: clock.timestamp,
         evaluatedAtMs: clock.timestampMs,
+        solarProvenance: solarProvenance(solarData, clock.timestampMs),
       }
     } catch {
       const derived = new TextDerivedSignal(proposal)

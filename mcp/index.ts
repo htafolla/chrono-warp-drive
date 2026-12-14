@@ -9,7 +9,7 @@ import { createWalletClient, createPublicClient } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { publish, subscribe, getRedisClient } from './pubsub'
 import { createGovernanceRouter, evaluateGovernance } from './governance'
-import { dynamoSolarGovernance, getPublicFeed, getHistory, getHistoryStats } from './lib/dynamoSolarGovernance.js'
+import { dynamoSolarGovernance, getPublicFeed, getHistory, getHistoryStats, readStoredSolarSnapshot } from './lib/dynamoSolarGovernance.js'
 import { prepareRegistryStore, sendRegistryStore } from './registryStore.js'
 import {
   authorizeBearer,
@@ -36,6 +36,7 @@ import { temporalManifold } from './lib/temporalManifold.js'
 import { L, PHI } from './lib/tlmConstants.js'
 import { blackHoleSequence, computePublicTdf, BLACK_HOLE_N_MAX } from './lib/vortexMath.js'
 import { sentenceEmbedder, sentenceEmbedderAbandons, sentenceEmbedderLoad } from './lib/wavePropagation.js'
+import { SolarSnapshotRejected, type PinnedSolarSnapshot } from './lib/solarDataFetcher.js'
 import { isotopeIdFromTdf } from './lib/isotopeId.js'
 import {
   TextDerivedSignal,
@@ -1460,6 +1461,20 @@ app.get('/health', (c: Context) => {
   })
 })
 
+app.get('/solar_snapshot', async (c: Context) => {
+  const hash = c.req.query('hash')
+  if (!hash) return c.json({ success: false, error: 'hash is required' }, 400)
+  const snapshot = await readStoredSolarSnapshot(hash)
+  if (!snapshot) return c.json({ success: false, error: 'unknown solar snapshot' }, 404)
+  return c.json({ success: true, solarProvenance: snapshot })
+})
+
+function pinnedSolarFrom(input: { solarSnapshot?: PinnedSolarSnapshot; snapshotHash?: unknown }): PinnedSolarSnapshot | { snapshotHash: string } | undefined {
+  if (typeof input.snapshotHash === 'string' && input.snapshotHash.length > 0) return { snapshotHash: input.snapshotHash }
+  if (input.solarSnapshot && typeof input.solarSnapshot === 'object') return input.solarSnapshot
+  return undefined
+}
+
 const HAMMER = 'https://hammer.rippel.ai'
 const HANGAR = 'https://clearing.rippel.ai'
 
@@ -1850,7 +1865,12 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
 
     const clock = readClock(args?.timestamp)
     const recordHistory = args?.dryRun !== true && args?.recordHistory !== false && process.env.GOVERN_REDIS_WRITE !== '0'
-    return dynamoSolarGovernance.enhanceGovernanceDecision(proposalText, baseVoteWeight, sharePublicly, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory)
+    try {
+      return await dynamoSolarGovernance.enhanceGovernanceDecision(proposalText, baseVoteWeight, sharePublicly, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory, pinnedSolarFrom(args ?? {}))
+    } catch (err) {
+      if (err instanceof SolarSnapshotRejected) throw new ToolInputError(err.message)
+      throw err
+    }
   },
   call_connected_tool: async (args: any) => {
     const toolName = args?.tool_name
@@ -2207,7 +2227,15 @@ app.post('/govern_with_solar', async (c: Context) => {
     return c.json({ success: false, error: err instanceof Error ? err.message : 'invalid timestamp' }, 400)
   }
   const recordHistory = body.dryRun !== true && body.recordHistory !== false && process.env.GOVERN_REDIS_WRITE !== '0'
-  const result = await dynamoSolarGovernance.enhanceGovernanceDecision(governedProposal, body.baseVoteWeight ?? 1.0, body.sharePublicly === true, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory)
+  let result
+  try {
+    result = await dynamoSolarGovernance.enhanceGovernanceDecision(governedProposal, body.baseVoteWeight ?? 1.0, body.sharePublicly === true, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory, pinnedSolarFrom(body))
+  } catch (err) {
+    if (err instanceof SolarSnapshotRejected) {
+      return c.json({ success: false, error: err.message }, 400)
+    }
+    throw err
+  }
 
   if (receiptRequest) {
     const recommendation = result.recommendation

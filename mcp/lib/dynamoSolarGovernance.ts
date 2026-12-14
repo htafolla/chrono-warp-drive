@@ -2,6 +2,17 @@
 // Enhanced Dynamo Governance with real-time Solar Context
 
 import { solarGovernance } from './solarGovernanceIntegration.js'
+import {
+  lookupSolarSnapshot,
+  rememberSolarSnapshot,
+  solarDataFetcher,
+  solarDataFromPin,
+  solarDataFromProvenance,
+  SolarSnapshotRejected,
+  type PinnedSolarSnapshot,
+  type SolarData,
+  type SolarProvenance,
+} from './solarDataFetcher.js'
 import { resolveTimestampMs } from './signalFromText.js'
 import { getRedisClient } from '../pubsub.js'
 import { computeFullGematriaDecomposition } from './temporalManifold.js'
@@ -31,7 +42,11 @@ export interface EnhancedGovernanceDecision {
     solarResonance?: number
     proposalTdf?: number
     solarReferenceTdf?: number
+    xrayLong?: number
+    protonFlux?: number
+    magnetometer?: number
   }
+  solarProvenance?: SolarProvenance
   adjustedVoteWeight: number
   finalRecommendation: string
   confidenceAdjustment: number
@@ -275,11 +290,13 @@ export class DynamoSolarGovernance {
     source: string = 'human',
     evaluatedAtMs?: number,
     recordHistory: boolean = true,
+    pinned?: PinnedSolarSnapshot | { snapshotHash: string },
   ): Promise<EnhancedGovernanceDecision> {
     const clock = resolveTimestampMs(evaluatedAtMs)
-    const solarContext = await solarGovernance.getSolarContextForGovernance()
+    const solarData = await loadGovernSolar(pinned)
+    const solarContext = await solarGovernance.getSolarContextForGovernance(solarData)
 
-    const hammer = await solarGovernance.getProposalSolarIsotopicResonance(originalRecommendation, spectralQuality, sunNeuralEmbedding, clock.timestampMs)
+    const hammer = await solarGovernance.getProposalSolarIsotopicResonance(originalRecommendation, spectralQuality, sunNeuralEmbedding, clock.timestampMs, solarData)
 
     const adjustedVoteWeight = Math.max(0.5, Math.min(1.5, baseVoteWeight + solarContext.solarActivityModifier + hammer.activityModifier * 0.5))
 
@@ -446,7 +463,11 @@ export class DynamoSolarGovernance {
         solarResonance: hammer.solarIsotopicResonance,
         proposalTdf: hammer.proposalTdf,
         solarReferenceTdf: hammer.solarReferenceTdf,
+        xrayLong: solarData?.xray.long,
+        protonFlux: solarData?.particles.protons.ge10,
+        magnetometer: solarData?.magnetometer.perturbation,
       },
+      solarProvenance: hammer.solarProvenance,
       adjustedVoteWeight,
       finalRecommendation: tagged,
       confidenceAdjustment,
@@ -530,16 +551,61 @@ export class DynamoSolarGovernance {
 
     // History write is opt-out. dryRun / recordHistory false, or GOVERN_REDIS_WRITE=0, skips Redis.
     const writeHistory = recordHistory && process.env.GOVERN_REDIS_WRITE !== '0'
+    if (hammer.solarProvenance) rememberSolarSnapshot(hammer.solarProvenance)
     if (writeHistory) {
       storeInRedis({
         proposal: originalRecommendation,
         timestamp: now.toISOString(),
         response: result,
       })
+      if (hammer.solarProvenance) storeSolarSnapshot(hammer.solarProvenance)
     }
 
     return result
   }
+}
+
+async function loadGovernSolar(pinned?: PinnedSolarSnapshot | { snapshotHash: string }): Promise<SolarData | null> {
+  if (!pinned) {
+    try {
+      return await solarDataFetcher.fetchCurrentSolarData()
+    } catch {
+      return null
+    }
+  }
+  if ('snapshotHash' in pinned) {
+    const stored = lookupSolarSnapshot(pinned.snapshotHash) ?? await readSolarSnapshot(pinned.snapshotHash)
+    if (!stored) throw new SolarSnapshotRejected(`unknown solar snapshot ${pinned.snapshotHash}`)
+    rememberSolarSnapshot(stored)
+    return solarDataFromProvenance(stored)
+  }
+  return solarDataFromPin(pinned)
+}
+
+async function storeSolarSnapshot(provenance: SolarProvenance): Promise<void> {
+  try {
+    const client = await getRedisClient()
+    if (!client) return
+    await client.set(`solar:snapshot:${provenance.snapshotHash}`, JSON.stringify(provenance))
+  } catch {
+    // Redis unavailable. The response still carries the snapshot.
+  }
+}
+
+async function readSolarSnapshot(hash: string): Promise<SolarProvenance | undefined> {
+  try {
+    const client = await getRedisClient()
+    if (!client) return undefined
+    const raw = await client.get(`solar:snapshot:${hash}`)
+    if (!raw) return undefined
+    return JSON.parse(raw) as SolarProvenance
+  } catch {
+    return undefined
+  }
+}
+
+export async function readStoredSolarSnapshot(hash: string): Promise<SolarProvenance | undefined> {
+  return lookupSolarSnapshot(hash) ?? readSolarSnapshot(hash)
 }
 
 export const dynamoSolarGovernance = new DynamoSolarGovernance()
