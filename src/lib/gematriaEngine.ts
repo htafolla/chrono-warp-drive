@@ -74,3 +74,14 @@ export function computeGematriaVortex(
 }
 
 export const DEFAULT_SOLAR_GEMATRIA_TEXT = 'The Sun is the source of all life and light and truth'
+
+export const SCORE_SPEC_VERSION = 'sun-gematria-tdf-v1'
+
+const DIGIT_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'] as const
+
+/** Spell a solar reference TDF as English digit words. Digits themselves have no gematria. */
+export function solarGematriaText(solarReferenceTdf: number): string {
+  const digits = String(Math.round(solarReferenceTdf))
+  if (!/^[0-9]+$/.test(digits)) return ''
+  return digits.split('').map((digit) => DIGIT_WORDS[Number(digit)]).join(' ')
+}

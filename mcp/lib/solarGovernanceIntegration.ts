@@ -9,7 +9,7 @@ import { TemporalBlurrnSignal } from './temporalBlurrnSignal.js'
 import { computeFullTDF, VortexTdfParams } from './vortexMath.js'
 import { runKuramotoCoupling } from './kuramotoOscillators.js'
 import { computeWaveResonance, computeHybridResonance, computeFullBoxResonance, computeCalibratedWaveVortex, embedSentence } from './wavePropagation.js'
-import { computeGematriaVortex, DEFAULT_SOLAR_GEMATRIA_TEXT } from './gematriaEngine.js'
+import { computeGematriaVortex, DEFAULT_SOLAR_GEMATRIA_TEXT, SCORE_SPEC_VERSION, solarGematriaText } from './gematriaEngine.js'
 import { computeTrinitariumOverlay, computeTrinitariumGematriaFusion } from './trinitariumMoralOverlay.js'
 import { TextDerivedSignal, crossTexts, resolveTimestampMs } from './signalFromText.js'
 
@@ -239,6 +239,10 @@ export interface StructuralResonanceResult {
   gematriaDigitalRootFR: number
   gematriaResonance: number
   gematriaTDF: number
+  solarGematriaText?: string
+  solarGematriaResonance?: number
+  fusionSealed?: number
+  scoreSpecVersion?: string
   trinitariumMoralScore?: number
   trinitariumVirtueAlignment?: number
   trinitariumHarmPotential?: number
@@ -316,7 +320,7 @@ export class SolarGovernanceIntegration {
    * When provided, the 4D weights rebalance to 0.18/0.18/0.27/0.27 to make room.
    * When absent, the original 4D formula (0.20/0.20/0.30/0.30) is used.
    */
-  async getProposalSolarIsotopicResonance(proposal: string, spectralQuality?: number, sunNeuralEmbedding?: number[], evaluatedAtMs?: number, provided?: SolarData | null): Promise<StructuralResonanceResult> {
+  async getProposalSolarIsotopicResonance(proposal: string, spectralQuality?: number, sunNeuralEmbedding?: number[], evaluatedAtMs?: number, provided?: SolarData | null, sealed = false, riskLevel?: 'low' | 'medium' | 'high'): Promise<StructuralResonanceResult> {
     const clock = resolveTimestampMs(evaluatedAtMs)
     try {
       if (provided === null) throw new Error('solar unavailable')
@@ -355,20 +359,30 @@ export class SolarGovernanceIntegration {
 
       // Phase 2 wave propagation (A/B alongside current TDF formulas)
       // Neural embedding from NeuralFusion becomes 16 virtual spectrum bands inside the box
-      const waveResonance = computeWaveResonance(kuramoto, proposalTdf, solarRefTdf, sunNeuralEmbedding, proposalEmbedding)
+      const sealedSunEmbedding = sealed ? undefined : sunNeuralEmbedding
+      const sealedSpectral = sealed ? undefined : spectralQuality
+      const waveResonance = computeWaveResonance(kuramoto, proposalTdf, solarRefTdf, sealedSunEmbedding, proposalEmbedding)
 
-      // Gematria vortex — numerological resonance dimension
+      // Gematria vortex — numerological resonance dimension. The fixed sentence stays
+      // on this path so today's verdict and chain digest do not move.
       const gematriaVortex = computeGematriaVortex(proposal || 'empty-proposal', DEFAULT_SOLAR_GEMATRIA_TEXT)
+      const solarText = solarGematriaText(solarRefTdf)
+      const solarGematria = computeGematriaVortex(proposal || 'empty-proposal', solarText)
 
       // Trinitarium Moral Overlay — separate axis, not mixed into 7D
       const trinitarium = computeTrinitariumOverlay({
         proposalText: proposal || '',
         gematriaResonance: gematriaVortex.gematriaResonance,
+        riskLevel: sealed ? undefined : riskLevel,
       })
 
       const { trinitariumGematriaFusion, moralNumerologicalTension } = computeTrinitariumGematriaFusion(
         trinitarium.trinitariumMoralScore,
         gematriaVortex.gematriaResonance,
+      )
+      const { trinitariumGematriaFusion: fusionSealed } = computeTrinitariumGematriaFusion(
+        trinitarium.trinitariumMoralScore,
+        solarGematria.gematriaResonance,
       )
 
       // Cross-correlate for full structural comparison (strength + lag + vortexVolume)
@@ -422,10 +436,10 @@ export class SolarGovernanceIntegration {
       // 5D formula (with spectralQuality): proximity×0.18 + phase×0.18 + volume×0.27 + sync×0.27 + spectralQuality×0.10
       // Sync weight at 0.30 — temporal alignment now equals volume in importance.
       // vortexAlignment was dead (always 1.0) — replaced with live calibratedVortex.
-      const neuralContextUsed = spectralQuality !== undefined
+      const neuralContextUsed = sealedSpectral !== undefined
       const structuralResonance = neuralContextUsed
         ? Math.max(0.15, Math.min(0.98,
-            proximity * 0.18 + phaseAlignment * 0.18 + calibratedVortex * 0.27 + synchronization * 0.27 + spectralQuality! * 0.10
+            proximity * 0.18 + phaseAlignment * 0.18 + calibratedVortex * 0.27 + synchronization * 0.27 + sealedSpectral * 0.10
           ))
         : Math.max(0.15, Math.min(0.98,
             proximity * 0.20 + phaseAlignment * 0.20 + calibratedVortex * 0.30 + synchronization * 0.30
@@ -488,7 +502,7 @@ export class SolarGovernanceIntegration {
         fullBox7DComposite: fullBox.fullBox7DComposite,
         fullBox7DVerdict: fullBox.fullBox7DVerdict,
         signalPurity: fullBox.signalPurity,
-        neuralSunEmbedding: sunNeuralEmbedding,
+        neuralSunEmbedding: sealedSunEmbedding,
         neuralProposalEmbedding: proposalEmbedding,
         embedder,
         neuralWaveProximity: waveResonance.neuralWaveProximity,
@@ -500,6 +514,10 @@ export class SolarGovernanceIntegration {
         gematriaDigitalRootFR: gematriaVortex.proposal.digitalRootFR,
         gematriaResonance: gematriaVortex.gematriaResonance,
         gematriaTDF: gematriaVortex.gematriaTDF,
+        solarGematriaText: solarText,
+        solarGematriaResonance: solarGematria.gematriaResonance,
+        fusionSealed,
+        scoreSpecVersion: SCORE_SPEC_VERSION,
         trinitariumMoralScore: trinitarium.trinitariumMoralScore,
         trinitariumVirtueAlignment: trinitarium.virtueAlignment,
         trinitariumHarmPotential: trinitarium.harmPotential,
