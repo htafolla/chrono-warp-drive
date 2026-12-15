@@ -1588,6 +1588,8 @@ export default function DynamoDeploy() {
                         <div className="flex justify-between"><span className="text-white/40">Snapshot</span><span className="text-white/80">{r.solarProvenance?.snapshotHash ? r.solarProvenance.snapshotHash.slice(0, 12) : 'unpinned'}</span></div>
                         <div className="flex justify-between"><span className="text-white/40">Sealed fusion</span><span className="text-white/80">{typeof r.fusionSealed === 'number' ? r.fusionSealed.toFixed(2) : '—'}</span></div>
                         <div className="flex justify-between"><span className="text-white/40">Sun gematria</span><span className="text-white/80">{typeof r.solarGematriaResonance === 'number' ? (r.solarGematriaResonance * 100).toFixed(1) + '%' : '—'}</span></div>
+                        <div className="flex justify-between"><span className="text-white/40">Base v2</span><span className="text-white/80">0x1758b2DB…662d4</span></div>
+                        <div className="flex justify-between"><span className="text-white/40">NEAR</span><span className="text-white/80">registry.0xrayai.near</span></div>
                         <div className="flex justify-between"><span className="text-white/40">Gematria TDF</span><span className="text-white/80">{r.gematriaTDF?.toExponential(4) ?? '—'}</span></div>
                         <div className="border-t border-cyan-500/10 my-1.5" />
                         <div className="flex justify-between"><span className="text-white/40">Phase alignment</span><span className="text-white/80">{(r.phaseAlignment * 100).toFixed(1)}%</span></div>
