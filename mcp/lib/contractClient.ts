@@ -1,7 +1,7 @@
 import { http, createWalletClient, createPublicClient, defineChain, fallback, nonceManager, encodeFunctionData, toFunctionSelector, type AbiFunction, type Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import type { ContainerVortex } from './temporalContainer.js'
-import { containerToContractParams, relinkContainerToChainHead, ZERO_CONTAINER_HASH } from './temporalContainer.js'
+import { containerToContractParams, relinkContainerToChainHead, relinkSkyProof, ZERO_CONTAINER_HASH } from './temporalContainer.js'
 import { readContractView, writeContractTx } from './looseContract.js'
 import { REGISTRY_ADDRESS } from './chainAddresses.js'
 
@@ -143,21 +143,21 @@ function storeContainerArgs(container: ContainerVortex): readonly unknown[] {
   ]
 }
 
-function encodeStoreData(abi: readonly unknown[], args: readonly unknown[]): Hex {
+function encodeStoreData(abi: readonly unknown[], functionName: string, args: readonly unknown[]): Hex {
   const encode = encodeFunctionData as unknown as (req: {
     abi: readonly unknown[]
     functionName: string
     args: readonly unknown[]
   }) => Hex
-  return encode({ abi, functionName: 'storeContainer', args })
+  return encode({ abi, functionName, args })
 }
 
-function estimateStoreGas(client: object, account: `0x${string}`, abi: readonly unknown[], args: readonly unknown[]): Promise<bigint> {
+function estimateStoreGas(client: object, account: `0x${string}`, abi: readonly unknown[], functionName: string, args: readonly unknown[]): Promise<bigint> {
   const estimate = (client as { estimateContractGas: (req: never) => Promise<bigint> }).estimateContractGas
   return estimate({
     address: CONTRACT_ADDRESS,
     abi,
-    functionName: 'storeContainer',
+    functionName,
     args,
     account,
   } as never)
@@ -175,13 +175,14 @@ function estimateStoreGas(client: object, account: `0x${string}`, abi: readonly 
  * The newer selector does not match that bytecode, so the call reverts and
  * storage is unchanged. Callers encode the deployed signature instead.
  */
-export type RegistryGeneration = 'chained' | 'legacy-deployed'
+export type RegistryGeneration = 'v2' | 'chained' | 'legacy-deployed'
 
 export interface PreparedChainStore {
   generation: RegistryGeneration
   container: ContainerVortex
   abi: readonly object[]
   args: readonly unknown[]
+  functionName: 'storeContainer' | 'storeContainerV2'
 }
 
 export interface ChainPersistProbe {
@@ -227,6 +228,15 @@ function storeContainerAbi(abi: readonly object[], legacy: boolean): StoreAbiIte
   return { ...full, inputs: full.inputs.filter((input) => input.name !== '_photonOverlay') }
 }
 
+function skyStoreAbi(abi: readonly object[]): StoreAbiItem {
+  const full = abi.find((item) => {
+    const entry = item as { type?: string; name?: string }
+    return entry.type === 'function' && entry.name === 'storeContainerV2'
+  }) as StoreAbiItem | undefined
+  if (!full) throw new Error('registry ABI has no storeContainerV2')
+  return full
+}
+
 /** Selector of `storeContainer`. `legacy` drops `_photonOverlay`. */
 export function storeContainerSelector(abi: readonly object[], legacy: boolean): `0x${string}` {
   return toFunctionSelector(storeContainerAbi(abi, legacy))
@@ -236,8 +246,10 @@ export function generationFromBytecode(
   code: string,
   legacySelector: string,
   chainedSelector: string,
+  skySelector: string,
 ): RegistryGeneration {
   const hex = code.toLowerCase()
+  if (hex.includes(skySelector.slice(2).toLowerCase())) return 'v2'
   if (hex.includes(chainedSelector.slice(2).toLowerCase())) return 'chained'
   if (hex.includes(legacySelector.slice(2).toLowerCase())) return 'legacy-deployed'
   throw new Error('registry bytecode has neither storeContainer selector')
@@ -287,6 +299,7 @@ export async function detectRegistryGeneration(client: object): Promise<Registry
     code,
     storeContainerSelector(abi, true),
     storeContainerSelector(abi, false),
+    toFunctionSelector(skyStoreAbi(abi)),
   )
   generationCache = { code, generation }
   return generation
@@ -334,47 +347,81 @@ function legacyStoreArgs(container: ContainerVortex): readonly unknown[] {
   return args
 }
 
+function skyStoreArgs(container: ContainerVortex): readonly unknown[] {
+  const proof = container.solarProof
+  if (!proof) throw new Error('v2 store requires a solar proof')
+  return [
+    ...storeContainerArgs(container),
+    {
+      snapshotHash: proof.snapshotHash,
+      solarReferenceTdf: proof.solarReferenceTdf,
+      spectralIndex: proof.spectralIndex,
+      solarGematriaResonance: proof.solarGematriaResonance,
+      fusionSealed: proof.fusionSealed,
+      scoreSpec: proof.scoreSpec,
+      proposalTdf: proof.proposalTdf,
+    },
+  ]
+}
+
 /**
  * Bytes for one `storeContainer` call.
  * A chained registry links `previous` to the on-chain head, not to a Redis
  * container that was never stored. A legacy registry keeps the caller's hash
  * and omits `_photonOverlay`.
  */
-export async function prepareChainStore(
+function preparedStore(
+  generation: RegistryGeneration,
   container: ContainerVortex,
-  publicClient?: object,
-): Promise<PreparedChainStore> {
-  const abi = await loadRegistryAbi()
-  if (chainPersistProbe?.generation === 'legacy-deployed') {
-    return {
-      generation: 'legacy-deployed',
-      container,
-      abi: abiWithoutPhotonOverlay(abi),
-      args: legacyStoreArgs(container),
-    }
-  }
-  if (chainPersistProbe?.generation === 'chained') {
-    const linked = relinkContainerToChainHead(container, chainPersistProbe.chainHead ?? ZERO_CONTAINER_HASH)
-    return { generation: 'chained', container: linked, abi, args: storeContainerArgs(linked) }
-  }
-  const client = publicClient ?? readOnlyClient()
-  const generation = await detectRegistryGeneration(client)
+  abi: readonly object[],
+  head: string,
+): PreparedChainStore {
   if (generation === 'legacy-deployed') {
     return {
       generation,
       container,
       abi: abiWithoutPhotonOverlay(abi),
       args: legacyStoreArgs(container),
+      functionName: 'storeContainer',
     }
   }
-  const linked = relinkContainerToChainHead(container, await readChainHead(client))
-  return { generation, container: linked, abi, args: storeContainerArgs(linked) }
+  if (generation === 'v2' && container.solarProof) {
+    const linked = relinkSkyProof(container, head)
+    return {
+      generation,
+      container: linked,
+      abi,
+      args: skyStoreArgs(linked),
+      functionName: 'storeContainerV2',
+    }
+  }
+  const linked = relinkContainerToChainHead(container, head)
+  return { generation, container: linked, abi, args: storeContainerArgs(linked), functionName: 'storeContainer' }
+}
+
+export async function prepareChainStore(
+  container: ContainerVortex,
+  publicClient?: object,
+): Promise<PreparedChainStore> {
+  const abi = await loadRegistryAbi()
+  if (chainPersistProbe?.generation === 'legacy-deployed') {
+    return preparedStore('legacy-deployed', container, abi, '')
+  }
+  if (chainPersistProbe?.generation === 'chained' || chainPersistProbe?.generation === 'v2') {
+    return preparedStore(chainPersistProbe.generation, container, abi, chainPersistProbe.chainHead ?? ZERO_CONTAINER_HASH)
+  }
+  const client = publicClient ?? readOnlyClient()
+  const generation = await detectRegistryGeneration(client)
+  if (generation === 'legacy-deployed') return preparedStore(generation, container, abi, '')
+  return preparedStore(generation, container, abi, await readChainHead(client))
 }
 
 /** Previous digest for a container that will be stored on-chain. */
 export async function chainPreviousForNewContainer(redisHead: string): Promise<string> {
   if (chainPersistProbe?.generation === 'legacy-deployed') return redisHead
-  if (chainPersistProbe?.generation === 'chained') return chainPersistProbe.chainHead ?? ZERO_CONTAINER_HASH
+  if (chainPersistProbe?.generation === 'chained' || chainPersistProbe?.generation === 'v2') {
+    return chainPersistProbe.chainHead ?? ZERO_CONTAINER_HASH
+  }
   const client = readOnlyClient()
   const generation = await detectRegistryGeneration(client)
   if (generation === 'legacy-deployed') return redisHead
@@ -386,8 +433,8 @@ export async function deployerCanPayStoreGas(container: ContainerVortex): Promis
   try {
     const { publicClient, account } = getContractClient()
     const prepared = await prepareChainStore(container, publicClient)
-    const data = encodeStoreData(prepared.abi, prepared.args)
-    const gasLimit = await estimateStoreGas(publicClient, account.address, prepared.abi, prepared.args)
+    const data = encodeStoreData(prepared.abi, prepared.functionName, prepared.args)
+    const gasLimit = await estimateStoreGas(publicClient, account.address, prepared.abi, prepared.functionName, prepared.args)
     const fees = await (publicClient as { estimateFeesPerGas: () => Promise<{ maxFeePerGas?: bigint }> }).estimateFeesPerGas()
     if (fees.maxFeePerGas === undefined) return false
     const l1 = await readContractView(publicClient, {
@@ -415,7 +462,7 @@ export async function persistContainerToChain(container: ContainerVortex): Promi
     const txHash = await writeContractTx(walletClient, {
       address: CONTRACT_ADDRESS,
       abi: prepared.abi,
-      functionName: 'storeContainer',
+      functionName: prepared.functionName,
       args: prepared.args,
     })
 

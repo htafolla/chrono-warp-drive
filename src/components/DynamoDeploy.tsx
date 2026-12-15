@@ -1585,6 +1585,9 @@ export default function DynamoDeploy() {
                       <div className="bg-cyan-500/[0.05] border border-cyan-500/10 rounded-lg p-2.5 space-y-1 font-mono text-[10px]">
                         <div className="flex justify-between"><span className="text-white/40">TDF (proposal)</span><span className="text-white/80">{r.solarContext?.proposalTdf?.toExponential(4) ?? '—'}</span></div>
                         <div className="flex justify-between"><span className="text-white/40">TDF (sun ref)</span><span className="text-white/80">{r.solarContext?.solarReferenceTdf?.toExponential(4) ?? '—'}</span></div>
+                        <div className="flex justify-between"><span className="text-white/40">Snapshot</span><span className="text-white/80">{r.solarProvenance?.snapshotHash ? r.solarProvenance.snapshotHash.slice(0, 12) : 'unpinned'}</span></div>
+                        <div className="flex justify-between"><span className="text-white/40">Sealed fusion</span><span className="text-white/80">{typeof r.fusionSealed === 'number' ? r.fusionSealed.toFixed(2) : '—'}</span></div>
+                        <div className="flex justify-between"><span className="text-white/40">Sun gematria</span><span className="text-white/80">{typeof r.solarGematriaResonance === 'number' ? (r.solarGematriaResonance * 100).toFixed(1) + '%' : '—'}</span></div>
                         <div className="flex justify-between"><span className="text-white/40">Gematria TDF</span><span className="text-white/80">{r.gematriaTDF?.toExponential(4) ?? '—'}</span></div>
                         <div className="border-t border-cyan-500/10 my-1.5" />
                         <div className="flex justify-between"><span className="text-white/40">Phase alignment</span><span className="text-white/80">{(r.phaseAlignment * 100).toFixed(1)}%</span></div>

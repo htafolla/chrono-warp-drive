@@ -293,7 +293,7 @@ class LiveChainExecutor implements ChainExecutor {
       const txHash = await writeOnChain(walletClient, {
         address: CONTRACT_ADDRESS,
         abi: prepared.abi as Abi,
-        functionName: 'storeContainer',
+        functionName: prepared.functionName,
         nonce: regNonce,
         args: prepared.args,
       })

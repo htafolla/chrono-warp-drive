@@ -47,6 +47,33 @@ describe('on-chain persist head', () => {
     expect(verifyContainerRecord(prepared.container)).toEqual({ valid: true, scheme: 'chained' })
     expect(verifyContainerRecord(offChain).valid).toBe(true)
     expect(prepared.args).toHaveLength(10)
+    expect(prepared.functionName).toBe('storeContainer')
+  })
+
+  it('seals the sky proof when the registry bytecode is v2', async () => {
+    const sky = decision()
+    sky.scoreSpecVersion = 'sun-gematria-tdf-v1'
+    sky.solarGematriaResonance = 0.79
+    sky.fusionSealed = 0.42
+    sky.solarContext = {
+      solarActivityLevel: 'quiet',
+      recommendation: 'test',
+      solarReferenceTdf: 5781044875275,
+      proposalTdf: 5781000000001,
+    }
+    sky.solarProvenance = {
+      pinned: false,
+      snapshotHash: '22'.repeat(32),
+      values: { spectralIndex: 2.5, xrayLong: 1e-6, xrayShort: 1e-7, kp: 2, activityLevel: 'quiet' },
+    } as EnhancedGovernanceDecision['solarProvenance']
+    const row = governanceToContainer(sky, 'sky proof', 'human', ZERO_CONTAINER_HASH)
+    expect(row.solarProof?.scoreSpec).toBe(2)
+    setChainPersistProbeForTests({ generation: 'v2', chainHead: ZERO_CONTAINER_HASH })
+    const prepared = await prepareChainStore(row)
+    expect(prepared.functionName).toBe('storeContainerV2')
+    expect(prepared.args).toHaveLength(11)
+    expect(verifyContainerRecord(prepared.container).valid).toBe(true)
+    expect(prepared.container.containerHash).not.toBe(row.containerHash)
   })
 
   it('keeps the deployed storeContainer selector, which has no photon overlay', async () => {

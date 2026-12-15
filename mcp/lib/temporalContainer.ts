@@ -3,11 +3,14 @@ import type { EnhancedGovernanceDecision } from './dynamoSolarGovernance.js'
 import type { StructuredDerivativeProposal } from './structuredProposal.js'
 import {
   ZERO_CONTAINER_HASH,
+  SCORE_SPEC_SUN_GEMATRIA,
   chainedContainerHash,
+  chainedContainerHashV2,
   commitmentFromScores,
   legacyContainerHash,
   type ContainerCommitment,
   type ContainerHashScheme,
+  type SolarProofCommitment,
 } from './containerDigest.js'
 
 export {
@@ -71,6 +74,7 @@ export interface ContainerVortex {
   dualBlackHoleTotal?: number
   phaseCoherence?: number
   cti?: number
+  solarProof?: SolarProofCommitment
 }
 
 const SCALE_1E18 = 1e18
@@ -90,6 +94,29 @@ export function relinkContainerToChainHead(container: ContainerVortex, chainHead
     fusion: container.moralOverlay.trinitariumGematriaFusion,
     previousContainerHash: head,
   }))
+  if (
+    container.previousContainerHash.toLowerCase() === head.toLowerCase() &&
+    container.containerHash.toLowerCase() === containerHash.toLowerCase()
+  ) {
+    return container
+  }
+  return { ...container, previousContainerHash: head, containerHash }
+}
+
+/** Recompute the v2 digest so it commits to `chainHead` and the sky proof. */
+export function relinkSkyProof(container: ContainerVortex, chainHead: string): ContainerVortex {
+  const proof = container.solarProof
+  if (!proof) return relinkContainerToChainHead(container, chainHead)
+  const head = chainHead || ZERO_CONTAINER_HASH
+  const containerHash = chainedContainerHashV2(commitmentFromScores({
+    proposalHash: container.proposalHash,
+    timestamp: container.timestamp,
+    resonance7D: container.resonanceProfile.fullBox7DComposite,
+    gematria: container.resonanceProfile.gematriaResonance,
+    moral: container.moralOverlay.trinitariumMoralScore,
+    fusion: container.moralOverlay.trinitariumGematriaFusion,
+    previousContainerHash: head,
+  }), proof)
   if (
     container.previousContainerHash.toLowerCase() === head.toLowerCase() &&
     container.containerHash.toLowerCase() === containerHash.toLowerCase()
@@ -125,6 +152,16 @@ export function verifyContainerRecord(container: ContainerVortex): {
     chained = chainedContainerHash(commitmentFromContainer(container))
   } catch {
     chained = ''
+  }
+  if (container.solarProof) {
+    try {
+      const sky = chainedContainerHashV2(commitmentFromContainer(container), container.solarProof)
+      if (sky.toLowerCase() === container.containerHash.toLowerCase()) {
+        return { valid: true, scheme: 'chained' }
+      }
+    } catch {
+      // A proof that is not score spec 2 falls through to the v1 digest.
+    }
   }
   if (chained && chained.toLowerCase() === container.containerHash.toLowerCase()) {
     return { valid: true, scheme: 'chained' }
@@ -191,6 +228,32 @@ function scalePhoton(value: number | undefined): bigint {
 /** Same bytes32 the chain container uses: sha256 of the proposal text. */
 export function hashProposalText(proposalText: string): string {
   return '0x' + createHash('sha256').update(proposalText).digest('hex')
+}
+
+export function solarProofFromDecision(decision: EnhancedGovernanceDecision): SolarProofCommitment | undefined {
+  if (decision.verifyOnly || decision.solarProvenance?.pinned) return undefined
+  if (decision.scoreSpecVersion !== 'sun-gematria-tdf-v1') return undefined
+  const rawHash = decision.solarProvenance?.snapshotHash
+  const spectral = decision.solarProvenance?.values?.spectralIndex
+  const solarReferenceTdf = decision.solarContext?.solarReferenceTdf
+  const proposalTdf = decision.solarContext?.proposalTdf
+  const solarGematriaResonance = decision.solarGematriaResonance
+  const fusionSealed = decision.fusionSealed
+  if (typeof rawHash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(rawHash)) return undefined
+  if (typeof spectral !== 'number' || !Number.isFinite(spectral) || spectral < 0 || spectral > 15) return undefined
+  if (typeof solarReferenceTdf !== 'number' || !Number.isFinite(solarReferenceTdf) || solarReferenceTdf < 0) return undefined
+  if (typeof proposalTdf !== 'number' || !Number.isFinite(proposalTdf) || proposalTdf < 0) return undefined
+  if (typeof solarGematriaResonance !== 'number' || !Number.isFinite(solarGematriaResonance) || solarGematriaResonance < 0) return undefined
+  if (typeof fusionSealed !== 'number' || !Number.isFinite(fusionSealed) || fusionSealed < 0) return undefined
+  return {
+    snapshotHash: `0x${rawHash}`,
+    solarReferenceTdf: BigInt(Math.round(solarReferenceTdf)),
+    spectralIndex: BigInt(Math.round(spectral * SCALE_1E18)),
+    solarGematriaResonance: BigInt(Math.round(solarGematriaResonance * SCALE_1E18)),
+    fusionSealed: BigInt(Math.round(fusionSealed * SCALE_1E18)),
+    scoreSpec: SCORE_SPEC_SUN_GEMATRIA,
+    proposalTdf: BigInt(Math.round(proposalTdf)),
+  }
 }
 
 function planetaryKp(value: number | undefined): number {
@@ -279,6 +342,7 @@ export function governanceToContainer(
     dualBlackHoleTotal: extras?.dualBlackHoleTotal,
     phaseCoherence: extras?.phaseCoherence,
     cti: extras?.cti,
+    solarProof: solarProofFromDecision(decision),
   }
 }
 

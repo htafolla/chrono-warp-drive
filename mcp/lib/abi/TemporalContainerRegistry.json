@@ -718,6 +718,315 @@
     "stateMutability": "nonpayable"
   },
   {
+    "type": "function",
+    "name": "storeContainerV2",
+    "inputs": [
+      {
+        "name": "_containerId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "_timestamp",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "_proposalHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "_solarSnapshot",
+        "type": "tuple",
+        "internalType": "struct TemporalContainerRegistry.SolarSnapshot",
+        "components": [
+          {
+            "name": "timestamp",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "activityLevel",
+            "type": "string",
+            "internalType": "string"
+          },
+          {
+            "name": "xrayFlux",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "kpIndex",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "protonFlux",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "magnetometer",
+            "type": "int256",
+            "internalType": "int256"
+          },
+          {
+            "name": "solarTdf",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      },
+      {
+        "name": "_resonanceProfile",
+        "type": "tuple",
+        "internalType": "struct TemporalContainerRegistry.ResonanceProfile",
+        "components": [
+          {
+            "name": "fullBox7DComposite",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "fullBox7DVerdict",
+            "type": "string",
+            "internalType": "string"
+          },
+          {
+            "name": "waveProximity",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "phaseAlignment",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "calibratedVortex",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "calibratedSync",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "neuralProximity",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "neuralVortex",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "gematriaResonance",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "structuralResonance",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "verdict",
+            "type": "string",
+            "internalType": "string"
+          },
+          {
+            "name": "confidence",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      },
+      {
+        "name": "_moralOverlay",
+        "type": "tuple",
+        "internalType": "struct TemporalContainerRegistry.MoralOverlay",
+        "components": [
+          {
+            "name": "trinitariumMoralScore",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "virtueAlignment",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "moralSafety",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "intentAlignment",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "trinitariumGematriaFusion",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "moralNumerologicalTension",
+            "type": "string",
+            "internalType": "string"
+          }
+        ]
+      },
+      {
+        "name": "_photonOverlay",
+        "type": "tuple",
+        "internalType": "struct TemporalContainerRegistry.PhotonOverlay",
+        "components": [
+          {
+            "name": "photonFactorApplied",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "dualBlackHoleTotal",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "phaseCoherence",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "cti",
+            "type": "int256",
+            "internalType": "int256"
+          }
+        ]
+      },
+      {
+        "name": "_hammerReason",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "_containerHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "_source",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "_proof",
+        "type": "tuple",
+        "internalType": "struct TemporalContainerRegistry.SolarProofV2",
+        "components": [
+          {
+            "name": "snapshotHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "solarReferenceTdf",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "spectralIndex",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "solarGematriaResonance",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "fusionSealed",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "scoreSpec",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "proposalTdf",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "getSolarProofV2",
+    "inputs": [
+      {
+        "name": "_containerId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "_proof",
+        "type": "tuple",
+        "internalType": "struct TemporalContainerRegistry.SolarProofV2",
+        "components": [
+          {
+            "name": "snapshotHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "solarReferenceTdf",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "spectralIndex",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "solarGematriaResonance",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "fusionSealed",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "scoreSpec",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "proposalTdf",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
     "type": "event",
     "name": "ContainerStored",
     "inputs": [
