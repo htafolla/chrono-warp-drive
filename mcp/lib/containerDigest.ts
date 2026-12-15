@@ -14,6 +14,19 @@ export const ZERO_CONTAINER_HASH = '0x' + '0'.repeat(64)
  */
 export const PHOTON_FACTOR_SCALED = BigInt(Math.round(PHOTON_FACTOR * PHOTON_SCALE))
 
+/** Short code for sun-gematria-tdf-v1. v1 containers do not carry this proof. */
+export const SCORE_SPEC_SUN_GEMATRIA = 2
+
+export interface SolarProofCommitment {
+  snapshotHash: `0x${string}`
+  solarReferenceTdf: bigint
+  spectralIndex: bigint
+  solarGematriaResonance: bigint
+  fusionSealed: bigint
+  scoreSpec: number
+  proposalTdf: bigint
+}
+
 export type ContainerHashScheme = 'chained' | 'legacy'
 
 export interface ContainerCommitment {
@@ -57,6 +70,37 @@ export function chainedContainerHash(commitment: ContainerCommitment): string {
       commitment.fusion,
       commitment.photonFactorScaled,
       commitment.previousContainerHash,
+    ],
+  )
+  return '0x' + createHash('sha256').update(Buffer.from(encoded.slice(2), 'hex')).digest('hex')
+}
+
+/**
+ * v2 digest. The first eight words match `chainedContainerHash`. The next
+ * seven seal the sky proof. `scoreSpec` is a uint256 word of the short code.
+ */
+export function chainedContainerHashV2(commitment: ContainerCommitment, proof: SolarProofCommitment): string {
+  if (proof.scoreSpec !== SCORE_SPEC_SUN_GEMATRIA) {
+    throw new Error('expected score spec 2')
+  }
+  const encoded = encodeAbiParameters(
+    parseAbiParameters('bytes32, uint256, uint256, uint256, uint256, uint256, uint256, bytes32, bytes32, uint256, uint256, uint256, uint256, uint256, uint256'),
+    [
+      commitment.proposalHash,
+      commitment.timestamp,
+      commitment.resonance7D,
+      commitment.gematria,
+      commitment.moral,
+      commitment.fusion,
+      commitment.photonFactorScaled,
+      commitment.previousContainerHash,
+      proof.snapshotHash,
+      proof.solarReferenceTdf,
+      proof.spectralIndex,
+      proof.solarGematriaResonance,
+      proof.fusionSealed,
+      BigInt(proof.scoreSpec),
+      proof.proposalTdf,
     ],
   )
   return '0x' + createHash('sha256').update(Buffer.from(encoded.slice(2), 'hex')).digest('hex')
