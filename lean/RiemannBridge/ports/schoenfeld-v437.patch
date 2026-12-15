@@ -1,0 +1,1522 @@
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/CanonicalProduct.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/CanonicalProduct.lean
+index a2ed065..78cc879 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/CanonicalProduct.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/CanonicalProduct.lean
+@@ -15,7 +15,7 @@ public import PrimeNumberTheoremAnd.Mathlib.Analysis.Complex.WeierstrassFactor
+ 
+ This file defines canonical products attached to a sequence `a : ℕ → ℂ`:
+ 
+-`canonicalProduct m a z := ∏' n, weierstrassFactor m (z / a n)`.
++`canonicalProduct m a z := ∏' n, weierstrassFactor_pnt m (z / a n)`.
+ 
+ The convergence results specialize the locally uniform product API for scaled Weierstrass factors
+ developed in `Mathlib.Analysis.Complex.WeierstrassFactor`.
+@@ -31,17 +31,17 @@ namespace Complex
+ 
+ /-- The canonical product `∏' n, E_m(z / a_n)` for a sequence `a`. -/
+ def canonicalProduct (m : ℕ) (a : ℕ → ℂ) (z : ℂ) : ℂ :=
+-  ∏' n : ℕ, weierstrassFactor m (z / a n)
++  ∏' n : ℕ, weierstrassFactor_pnt m (z / a n)
+ 
+ @[simp] theorem canonicalProduct_def (m : ℕ) (a : ℕ → ℂ) (z : ℂ) :
+-    canonicalProduct m a z = ∏' n : ℕ, weierstrassFactor m (z / a n) :=
++    canonicalProduct m a z = ∏' n : ℕ, weierstrassFactor_pnt m (z / a n) :=
+   rfl
+ 
+ /-- The canonical product converges locally uniformly on `ℂ` under the standard summability
+ hypothesis. -/
+ theorem hasProdLocallyUniformlyOn_canonicalProduct {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0) :
+-    HasProdLocallyUniformlyOn (fun n z ↦ weierstrassFactor m (z / a n))
++    HasProdLocallyUniformlyOn (fun n z ↦ weierstrassFactor_pnt m (z / a n))
+       (canonicalProduct m a) Set.univ := by
+   simpa [canonicalProduct] using!
+     hasProdLocallyUniformlyOn_weierstrassFactor_div_of_summable_inv_pow
+@@ -51,7 +51,7 @@ theorem hasProdLocallyUniformlyOn_canonicalProduct {m : ℕ} {a : ℕ → ℂ}
+ summability hypothesis. -/
+ theorem multipliableLocallyUniformlyOn_canonicalProduct {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0) :
+-    MultipliableLocallyUniformlyOn (fun n z ↦ weierstrassFactor m (z / a n))
++    MultipliableLocallyUniformlyOn (fun n z ↦ weierstrassFactor_pnt m (z / a n))
+       (Set.univ : Set ℂ) := by
+   simpa using
+     (hasProdLocallyUniformlyOn_canonicalProduct h_sum h_nonzero).multipliableLocallyUniformlyOn
+@@ -61,9 +61,9 @@ hypothesis. -/
+ theorem hasProdUniformlyOn_canonicalProduct_compact {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0)
+     {K : Set ℂ} (hK : IsCompact K) :
+-    HasProdUniformlyOn (fun n z ↦ weierstrassFactor m (z / a n)) (canonicalProduct m a) K := by
++    HasProdUniformlyOn (fun n z ↦ weierstrassFactor_pnt m (z / a n)) (canonicalProduct m a) K := by
+   have hloc :
+-      HasProdLocallyUniformlyOn (fun n z ↦ weierstrassFactor m (z / a n))
++      HasProdLocallyUniformlyOn (fun n z ↦ weierstrassFactor_pnt m (z / a n))
+         (canonicalProduct m a) K :=
+     (hasProdLocallyUniformlyOn_canonicalProduct h_sum h_nonzero).mono (by simp : K ⊆ Set.univ)
+   exact hloc.hasProdUniformlyOn_of_isCompact hK
+@@ -72,7 +72,7 @@ theorem hasProdUniformlyOn_canonicalProduct_compact {m : ℕ} {a : ℕ → ℂ}
+ theorem canonicalProduct_converges_uniformOn_compact {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0) :
+     ∀ K : Set ℂ, IsCompact K →
+-      TendstoUniformlyOn (fun s z => ∏ n ∈ s, weierstrassFactor m (z / a n))
++      TendstoUniformlyOn (fun s z => ∏ n ∈ s, weierstrassFactor_pnt m (z / a n))
+         (canonicalProduct m a) Filter.atTop K := by
+   intro K hK
+   exact (hasProdUniformlyOn_iff_tendstoUniformlyOn.1
+@@ -85,12 +85,12 @@ theorem differentiable_canonicalProduct {m : ℕ} {a : ℕ → ℂ}
+   have hloc :=
+     HasProdLocallyUniformlyOn.tendstoLocallyUniformlyOn_finsetRange
+       (hasProdLocallyUniformlyOn_canonicalProduct h_sum h_nonzero)
+-  have hfactor : ∀ i : ℕ, Differentiable ℂ (fun z ↦ weierstrassFactor m (z / a i)) := by
++  have hfactor : ∀ i : ℕ, Differentiable ℂ (fun z ↦ weierstrassFactor_pnt m (z / a i)) := by
+     intro i
+-    simpa using! (differentiable_weierstrassFactor m).comp (differentiable_id.div_const (a i))
++    simpa using! (differentiable_weierstrassFactor_pnt m).comp (differentiable_id.div_const (a i))
+   have hpartial :
+       ∀ᶠ N in Filter.atTop,
+-        DifferentiableOn ℂ (fun z ↦ ∏ n ∈ Finset.range N, weierstrassFactor m (z / a n))
++        DifferentiableOn ℂ (fun z ↦ ∏ n ∈ Finset.range N, weierstrassFactor_pnt m (z / a n))
+           Set.univ := by
+     filter_upwards with N
+     simpa [differentiableOn_univ] using
+@@ -107,13 +107,13 @@ theorem analyticOnNhd_canonicalProduct {m : ℕ} {a : ℕ → ℂ}
+ /-- Genus-one Weierstrass factors contribute the usual `1 / (z - a) + 1 / a` term to
+ the logarithmic derivative. -/
+ theorem logDeriv_weierstrassFactor_one_div {a z : ℂ} (ha : a ≠ 0) (hz : z ≠ a) :
+-    logDeriv (fun w : ℂ => weierstrassFactor 1 (w / a)) z =
++    logDeriv (fun w : ℂ => weierstrassFactor_pnt 1 (w / a)) z =
+       1 / (z - a) + 1 / a := by
+   have hE :
+-      (fun w : ℂ => weierstrassFactor 1 (w / a)) =
++      (fun w : ℂ => weierstrassFactor_pnt 1 (w / a)) =
+         fun w : ℂ => (1 - w / a) * exp (w / a) := by
+     ext w
+-    simp [weierstrassFactor_def, partialLogSum_eq_sum]
++    simp [weierstrassFactor_def_pnt, partialLogSum_eq_sum]
+   have hf : (1 - z / a) ≠ 0 := by
+     intro hzero
+     have hdiv : z / a = 1 := by
+@@ -148,7 +148,7 @@ theorem logDeriv_weierstrassFactor_one_div {a z : ℂ} (ha : a ≠ 0) (hz : z 
+ theorem canonicalProduct_apply_eq_zero {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0) (n : ℕ) :
+     canonicalProduct m a (a n) = 0 := by
+-  let f : ℕ → ℂ := fun k ↦ weierstrassFactor m (a n / a k)
++  let f : ℕ → ℂ := fun k ↦ weierstrassFactor_pnt m (a n / a k)
+   have hmult : Multipliable f :=
+     (multipliableLocallyUniformlyOn_canonicalProduct h_sum h_nonzero).multipliable (by simp)
+   have htend :
+@@ -176,7 +176,7 @@ theorem canonicalProduct_ne_zero {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0)
+     {z : ℂ} (hz : z ∉ Set.range a) :
+     canonicalProduct m a z ≠ 0 := by
+-  let f : ℕ → ℂ := fun n ↦ weierstrassFactor m (z / a n) - 1
++  let f : ℕ → ℂ := fun n ↦ weierstrassFactor_pnt m (z / a n) - 1
+   have hfn : ∀ n, 1 + f n ≠ 0 := by
+     intro n
+     have hza : z ≠ a n := by
+@@ -185,21 +185,21 @@ theorem canonicalProduct_ne_zero {m : ℕ} {a : ℕ → ℂ}
+     simpa [f] using (weierstrassFactor_div_ne_zero_iff (m := m) (a := a n) (z := z)
+       (h_nonzero n)).2 hza
+   have hnormsumm :
+-      Summable (fun n : ℕ ↦ ‖weierstrassFactor m (z / a n) - 1‖) :=
++      Summable (fun n : ℕ ↦ ‖weierstrassFactor_pnt m (z / a n) - 1‖) :=
+     summable_norm_weierstrassFactor_div_sub_one_of_summable_inv_pow
+       (m := m) (a := a) h_sum h_nonzero z
+   simpa [canonicalProduct, f] using
+     (tprod_one_add_ne_zero_of_summable (f := f) hfn hnormsumm)
+ 
+ theorem differentiableOn_canonicalPartialProduct (m : ℕ) (a : ℕ → ℂ) (N : ℕ) :
+-    DifferentiableOn ℂ (fun z ↦ ∏ k ∈ Finset.range N, weierstrassFactor m (z / a k)) Set.univ := by
++    DifferentiableOn ℂ (fun z ↦ ∏ k ∈ Finset.range N, weierstrassFactor_pnt m (z / a k)) Set.univ := by
+   simpa [differentiableOn_univ] using
+     (Differentiable.fun_finsetProd (u := Finset.range N) fun i _ =>
+-      (differentiable_weierstrassFactor m).comp (differentiable_id.div_const (a i)))
++      (differentiable_weierstrassFactor_pnt m).comp (differentiable_id.div_const (a i)))
+ 
+ private theorem tendsto_deriv_canonicalPartialProduct {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0) (n : ℕ) :
+-    Tendsto (fun N ↦ deriv (fun z ↦ ∏ k ∈ Finset.range N, weierstrassFactor m (z / a k)) (a n))
++    Tendsto (fun N ↦ deriv (fun z ↦ ∏ k ∈ Finset.range N, weierstrassFactor_pnt m (z / a k)) (a n))
+       Filter.atTop
+       (𝓝 (deriv (canonicalProduct m a) (a n))) := by
+   have hloc :=
+@@ -209,7 +209,7 @@ private theorem tendsto_deriv_canonicalPartialProduct {m : ℕ} {a : ℕ → ℂ
+   have hpartial :
+       ∀ᶠ N in Filter.atTop,
+         DifferentiableOn ℂ
+-          (fun z ↦ ∏ k ∈ Finset.range N, weierstrassFactor m (z / a k)) Set.univ := by
++          (fun z ↦ ∏ k ∈ Finset.range N, weierstrassFactor_pnt m (z / a k)) Set.univ := by
+     filter_upwards with N
+     exact differentiableOn_canonicalPartialProduct m a N
+   simpa [canonicalProduct] using!
+@@ -242,7 +242,7 @@ theorem logDeriv_canonicalProduct_one_eq_tsum {a : ℕ → ℂ}
+     (hm : Summable (fun n : ℕ => 1 / (z - a n) + 1 / a n)) :
+     logDeriv (canonicalProduct 1 a) z =
+       ∑' n : ℕ, (1 / (z - a n) + 1 / a n) := by
+-  let Φ : ℕ → ℂ → ℂ := fun n w => weierstrassFactor 1 (w / a n)
++  let Φ : ℕ → ℂ → ℂ := fun n w => weierstrassFactor_pnt 1 (w / a n)
+   have hf : ∀ n, Φ n z ≠ 0 := by
+     intro n
+     refine weierstrassFactor_ne_zero_of_ne_one 1 ?_
+@@ -251,7 +251,7 @@ theorem logDeriv_canonicalProduct_one_eq_tsum {a : ℕ → ℂ}
+     exact hz ⟨n, hza.symm⟩
+   have hd : ∀ n, DifferentiableOn ℂ (Φ n) (Set.univ : Set ℂ) := by
+     intro n
+-    exact ((differentiable_weierstrassFactor 1).comp
++    exact ((differentiable_weierstrassFactor_pnt 1).comp
+       (differentiable_id.div_const (a n))).differentiableOn
+   have hm' : Summable fun n => logDeriv (Φ n) z := by
+     refine hm.congr ?_
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/CartanInverseFactorBound.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/CartanInverseFactorBound.lean
+index 3a79409..a13abc4 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/CartanInverseFactorBound.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/CartanInverseFactorBound.lean
+@@ -70,7 +70,7 @@ lemma norm_inv_weierstrassFactor_le_exp_near
+     {m : ℕ} {τ r : ℝ} {u a : ℂ}
+     (hur : ‖u‖ = r) (ha : a ≠ 0) (hr : r ≠ ‖a‖)
+     (hmτ : (m : ℝ) ≤ τ) :
+-    ‖(weierstrassFactor m (u / a))⁻¹‖
++    ‖(weierstrassFactor_pnt m (u / a))⁻¹‖
+       ≤ Real.exp (CartanBound.φ (r / ‖a‖) + (m : ℝ) * (1 + (r / ‖a‖) ^ τ)) := by
+   have hlog_one :
+       Real.log ‖(1 : ℂ) - u / a‖ ≥ -CartanBound.φ (r / ‖a‖) :=
+@@ -78,7 +78,7 @@ lemma norm_inv_weierstrassFactor_le_exp_near
+   have hbase :=
+     log_norm_weierstrassFactor_ge_log_norm_one_sub_sub (m := m) (z := (u / a))
+   have hlogE :
+-      Real.log ‖weierstrassFactor m (u / a)‖
++      Real.log ‖weierstrassFactor_pnt m (u / a)‖
+         ≥ -CartanBound.φ (r / ‖a‖) - (m : ℝ) * max 1 (‖u / a‖ ^ m) := by
+     have hpls :=
+       norm_partialLogSum_le_nat_mul_max_one_norm_pow m (u / a)
+@@ -87,24 +87,24 @@ lemma norm_inv_weierstrassFactor_le_exp_near
+       max 1 (‖u / a‖ ^ m) ≤ 1 + (r / ‖a‖) ^ τ :=
+     max_one_norm_div_pow_le_one_add_rpow (m := m) (τ := τ) (r := r) (u := u) (a := a) hur hmτ
+   have hneglog :
+-      -Real.log ‖weierstrassFactor m (u / a)‖
++      -Real.log ‖weierstrassFactor_pnt m (u / a)‖
+         ≤ CartanBound.φ (r / ‖a‖) + (m : ℝ) * (1 + (r / ‖a‖) ^ τ) := by
+-    have : -Real.log ‖weierstrassFactor m (u / a)‖
++    have : -Real.log ‖weierstrassFactor_pnt m (u / a)‖
+         ≤ CartanBound.φ (r / ‖a‖) + (m : ℝ) * max 1 (‖u / a‖ ^ m) := by
+       linarith [hlogE]
+     have hm0 : 0 ≤ (m : ℝ) := by exact_mod_cast (Nat.zero_le m)
+     exact this.trans (by nlinarith [mul_le_mul_of_nonneg_left hmax hm0])
+-  have hpos : 0 < ‖weierstrassFactor m (u / a)‖ := by
+-    have : weierstrassFactor m (u / a) ≠ 0 := by
++  have hpos : 0 < ‖weierstrassFactor_pnt m (u / a)‖ := by
++    have : weierstrassFactor_pnt m (u / a) ≠ 0 := by
+       intro h0
+-      have : u / a = (1 : ℂ) := (weierstrassFactor_eq_zero_iff m (u / a)).1 h0
++      have : u / a = (1 : ℂ) := (weierstrassFactor_eq_zero_iff_pnt m (u / a)).1 h0
+       have : u = a := (div_eq_one_iff_eq ha).1 this
+       have : r = ‖a‖ := by simpa [this] using hur.symm
+       exact (hr this).elim
+     exact norm_pos_iff.2 this
+   have hEq :
+-      ‖(weierstrassFactor m (u / a))⁻¹‖ =
+-        Real.exp (-Real.log ‖weierstrassFactor m (u / a)‖) := by
++      ‖(weierstrassFactor_pnt m (u / a))⁻¹‖ =
++        Real.exp (-Real.log ‖weierstrassFactor_pnt m (u / a)‖) := by
+     simp [norm_inv, Real.exp_neg, Real.exp_log hpos]
+   have := Real.exp_le_exp.2 hneglog
+   simpa [hEq] using this
+@@ -117,7 +117,7 @@ lemma norm_inv_weierstrassFactor_le_exp_far
+     {m : ℕ} {τ r : ℝ} {u a : ℂ}
+     (hur : ‖u‖ = r) (ha : a ≠ 0)
+     (hz : ‖u / a‖ ≤ (1 / 2 : ℝ)) (hτ_le : τ ≤ (m + 1 : ℝ)) :
+-    ‖(weierstrassFactor m (u / a))⁻¹‖ ≤ Real.exp ((2 : ℝ) * (r / ‖a‖) ^ τ) := by
++    ‖(weierstrassFactor_pnt m (u / a))⁻¹‖ ≤ Real.exp ((2 : ℝ) * (r / ‖a‖) ^ τ) := by
+   by_cases hu : u = 0
+   · subst hu
+     have hr0 : r = 0 := by simpa [hur] using (norm_zero : ‖(0 : ℂ)‖ = 0)
+@@ -130,8 +130,8 @@ lemma norm_inv_weierstrassFactor_le_exp_far
+     simpa using hexp
+   have hlogE :=
+     log_norm_weierstrassFactor_ge_neg_two_pow (m := m) (z := (u / a)) hz
+-  have hneglog : -Real.log ‖weierstrassFactor m (u / a)‖ ≤ (2 : ℝ) * (r / ‖a‖) ^ τ := by
+-    have h1 : -Real.log ‖weierstrassFactor m (u / a)‖ ≤ (2 : ℝ) * ‖u / a‖ ^ (m + 1) := by
++  have hneglog : -Real.log ‖weierstrassFactor_pnt m (u / a)‖ ≤ (2 : ℝ) * (r / ‖a‖) ^ τ := by
++    have h1 : -Real.log ‖weierstrassFactor_pnt m (u / a)‖ ≤ (2 : ℝ) * ‖u / a‖ ^ (m + 1) := by
+       linarith [hlogE]
+     set x : ℝ := ‖u / a‖
+     have hx1 : x ≤ 1 := le_trans (by simpa [x] using hz) (by norm_num)
+@@ -150,17 +150,17 @@ lemma norm_inv_weierstrassFactor_le_exp_far
+     have h3 : (‖u‖ / ‖a‖) ^ τ = (r / ‖a‖) ^ τ := by
+       simp [hur]
+     exact (h1.trans h2).trans_eq (by simp [h3])
+-  have hpos : 0 < ‖weierstrassFactor m (u / a)‖ := by
+-    have : weierstrassFactor m (u / a) ≠ 0 := by
++  have hpos : 0 < ‖weierstrassFactor_pnt m (u / a)‖ := by
++    have : weierstrassFactor_pnt m (u / a) ≠ 0 := by
+       intro h0
+-      have : u / a = (1 : ℂ) := (weierstrassFactor_eq_zero_iff m (u / a)).1 h0
++      have : u / a = (1 : ℂ) := (weierstrassFactor_eq_zero_iff_pnt m (u / a)).1 h0
+       have : u = a := (div_eq_one_iff_eq ha).1 this
+       have : (‖u / a‖ : ℝ) = 1 := by simpa [this] using (by simp [ha])
+       linarith [hz, this]
+     exact norm_pos_iff.2 this
+   have hEq :
+-      ‖(weierstrassFactor m (u / a))⁻¹‖ =
+-        Real.exp (-Real.log ‖weierstrassFactor m (u / a)‖) := by
++      ‖(weierstrassFactor_pnt m (u / a))⁻¹‖ =
++        Real.exp (-Real.log ‖weierstrassFactor_pnt m (u / a)‖) := by
+     simp [norm_inv, Real.exp_neg, Real.exp_log hpos]
+   have := Real.exp_le_exp.2 hneglog
+   simpa [hEq] using this
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/Divisor.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/Divisor.lean
+index d3dbc03..dae1c9c 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/Divisor.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/Divisor.lean
+@@ -131,23 +131,23 @@ theorem divisorCanonicalProduct_eq_zero_of_exists
+     (h_sum : Summable (fun p : divisorZeroIndex₀ f (Set.univ : Set ℂ) =>
+       ‖divisorZeroIndex₀_val p‖⁻¹ ^ (m + 1)))
+     (h0 : ∃ p : divisorZeroIndex₀ f (Set.univ : Set ℂ),
+-      weierstrassFactor m (z / divisorZeroIndex₀_val p) = 0) :
++      weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) = 0) :
+     divisorCanonicalProduct m f (Set.univ : Set ℂ) z = 0 := by
+   have hloc :
+       HasProdLocallyUniformlyOn
+         (fun (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (w : ℂ) =>
+-          weierstrassFactor m (w / divisorZeroIndex₀_val p))
++          weierstrassFactor_pnt m (w / divisorZeroIndex₀_val p))
+         (divisorCanonicalProduct m f (Set.univ : Set ℂ))
+         (Set.univ : Set ℂ) :=
+     hasProdLocallyUniformlyOn_divisorCanonicalProduct_univ (m := m) (f := f) h_sum
+   have hprod :
+       HasProd (fun p : divisorZeroIndex₀ f (Set.univ : Set ℂ) =>
+-          weierstrassFactor m (z / divisorZeroIndex₀_val p))
++          weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+         (divisorCanonicalProduct m f (Set.univ : Set ℂ) z) :=
+     hloc.hasProd (by simp : z ∈ (Set.univ : Set ℂ))
+   have hzero :
+       HasProd (fun p : divisorZeroIndex₀ f (Set.univ : Set ℂ) =>
+-          weierstrassFactor m (z / divisorZeroIndex₀_val p))
++          weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+         0 := by
+     refine hasProd_zero_of_exists_eq_zero (L := (SummationFilter.unconditional
+       (divisorZeroIndex₀ f (Set.univ : Set ℂ)))) ?_
+@@ -177,7 +177,7 @@ This packages the finite multiplicity calculation for the specific finset corres
+ theorem analyticOrderAt_prod_fiberFinset
+     (m : ℕ) (f : ℂ → ℂ) (z₀ : ℂ) :
+     analyticOrderAt (fun z : ℂ => ∏ p ∈ divisorZeroIndex₀_fiberFinset (f := f) z₀,
+-            weierstrassFactor m (z / divisorZeroIndex₀_val p))
++            weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+       z₀ = ((divisorZeroIndex₀_fiberFinset (f := f) z₀).card : ℕ∞) := by
+   have h :=
+     analyticOrderAt_finset_prod_weierstrassFactor_divisorZeroIndex₀
+@@ -191,7 +191,7 @@ theorem analyticOrderAt_prod_fiberFinset
+ theorem analyticOrderNatAt_prod_fiberFinset
+     (m : ℕ) (f : ℂ → ℂ) (z₀ : ℂ) : analyticOrderNatAt (fun z : ℂ =>
+           ∏ p ∈ divisorZeroIndex₀_fiberFinset (f := f) z₀,
+-            weierstrassFactor m (z / divisorZeroIndex₀_val p)) z₀ =
++            weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)) z₀ =
+       (divisorZeroIndex₀_fiberFinset (f := f) z₀).card := by
+   simpa [analyticOrderNatAt] using
+     congrArg ENat.toNat (analyticOrderAt_prod_fiberFinset (m := m) (f := f) (z₀ := z₀))
+@@ -352,7 +352,7 @@ lemma divisorPartialProduct_ne_zero_on_ball_punctured
+     ∀ z ∈ Metric.ball z₀ ε, z ≠ z₀ → divisorPartialProduct m f s z ≠ 0 := by
+   intro z hz hz0
+   have hfac :
+-      ∀ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p) ≠ 0 := by
++      ∀ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) ≠ 0 := by
+     intro p hp
+     exact weierstrassFactor_div_ne_zero_on_ball_punctured
+       (m := m) (f := f) (z₀ := z₀) (ε := ε) hball z hz hz0 p
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorComplement.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorComplement.lean
+index 78c7782..3d99529 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorComplement.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorComplement.lean
+@@ -38,7 +38,7 @@ noncomputable def divisorComplementFactor
+     (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (z : ℂ) : ℂ := by
+   classical
+   exact if p ∈ divisorZeroIndex₀_fiberFinset (f := f) z₀ then (1 : ℂ)
+-    else weierstrassFactor m (z / divisorZeroIndex₀_val p)
++    else weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
+ 
+ @[simp]
+ theorem divisorComplementFactor_eq_one_of_mem
+@@ -55,7 +55,7 @@ theorem divisorComplementFactor_eq_weierstrassFactor_of_not_mem
+     (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (z : ℂ)
+     (hp : p ∉ divisorZeroIndex₀_fiberFinset (f := f) z₀) :
+     divisorComplementFactor m f z₀ p z =
+-      weierstrassFactor m (z / divisorZeroIndex₀_val p) := by
++      weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) := by
+   classical
+   simp [divisorComplementFactor, hp]
+ 
+@@ -64,7 +64,7 @@ lemma divisorComplementFactor_def
+     (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (z : ℂ) :
+     divisorComplementFactor m f z₀ p z =
+       if divisorZeroIndex₀_val p = z₀ then (1 : ℂ)
+-      else weierstrassFactor m (z / divisorZeroIndex₀_val p) := by
++      else weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) := by
+   classical
+   by_cases h : divisorZeroIndex₀_val p = z₀
+   · have hp : p ∈ divisorZeroIndex₀_fiberFinset (f := f) z₀ := by
+@@ -84,26 +84,26 @@ These finite products are the approximants to the divisor-indexed canonical prod
+ /-- Finite partial product of Weierstrass factors indexed by a finset of divisor indices. -/
+ noncomputable def divisorPartialProduct (m : ℕ) (f : ℂ → ℂ)
+     (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ))) (z : ℂ) : ℂ :=
+-  ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p)
++  ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
+ 
+ @[simp]
+ lemma divisorPartialProduct_def (m : ℕ) (f : ℂ → ℂ)
+     (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ))) (z : ℂ) :
+-    divisorPartialProduct m f s z = ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p) :=
++    divisorPartialProduct m f s z = ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) :=
+   rfl
+ 
+ theorem differentiable_weierstrassFactor_divisorZeroIndex₀ (m : ℕ) {f : ℂ → ℂ}
+     (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) :
+-    Differentiable ℂ (fun z : ℂ => weierstrassFactor m (z / divisorZeroIndex₀_val p)) := by
++    Differentiable ℂ (fun z : ℂ => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)) := by
+   have hdiv : Differentiable ℂ (fun z : ℂ => z / divisorZeroIndex₀_val p) := by
+     simp [div_eq_mul_inv]
+-  exact (differentiable_weierstrassFactor m).comp hdiv
++  exact (differentiable_weierstrassFactor_pnt m).comp hdiv
+ 
+ theorem differentiable_divisorPartialProduct (m : ℕ) (f : ℂ → ℂ)
+     (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ))) :
+     Differentiable ℂ (divisorPartialProduct m f s) := by
+   let Φ : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℂ → ℂ :=
+-    fun p z => weierstrassFactor m (z / divisorZeroIndex₀_val p)
++    fun p z => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
+   have hΦ : ∀ p ∈ s, Differentiable ℂ (Φ p) := by
+     intro p _hp
+     exact differentiable_weierstrassFactor_divisorZeroIndex₀ m p
+@@ -133,7 +133,7 @@ lemma divisorComplementPartialProduct_def
+     (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ))) (z : ℂ) :
+     divisorComplementPartialProduct m f z₀ s z =
+       ∏ p ∈ s, if divisorZeroIndex₀_val p = z₀ then (1 : ℂ)
+-        else weierstrassFactor m (z / divisorZeroIndex₀_val p) := by
++        else weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) := by
+   simp [divisorComplementPartialProduct, divisorComplementFactor,
+     mem_divisorZeroIndex₀_fiberFinset]
+ 
+@@ -151,7 +151,7 @@ theorem differentiable_divisorComplementPartialProduct
+         simp only [Φ, divisorComplementFactor_eq_one_of_mem m f z₀ p z hpF]
+       rw [hΦp]
+       exact differentiable_const (1 : ℂ)
+-    · have hΦp : Φ p = fun z => weierstrassFactor m (z / divisorZeroIndex₀_val p) := by
++    · have hΦp : Φ p = fun z => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) := by
+         ext z
+         simp only [Φ, divisorComplementFactor_eq_weierstrassFactor_of_not_mem m f z₀ p z hpF]
+       rw [hΦp]
+@@ -253,7 +253,7 @@ theorem hasProdUniformlyOn_divisorComplementCanonicalProduct_univ
+             _ < R * (2 * R)⁻¹ := hlt
+             _ = (1 / 2 : ℝ) := hRhalf
+         exact le_of_lt hzlt
+-      have hE : ‖weierstrassFactor m (z / divisorZeroIndex₀_val p) - 1‖ ≤
++      have hE : ‖weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) - 1‖ ≤
+             4 * ‖z / divisorZeroIndex₀_val p‖ ^ (m + 1) :=
+         weierstrassFactor_sub_one_pow_bound (m := m) (z := z / divisorZeroIndex₀_val p) hz_div
+       have hz_pow : ‖z / divisorZeroIndex₀_val p‖ ^ (m + 1) ≤
+@@ -281,13 +281,13 @@ theorem hasProdUniformlyOn_divisorComplementCanonicalProduct_univ
+         (continuousOn_const : ContinuousOn (fun _ : ℂ => (0 : ℂ)) K)
+     · have hvalne : divisorZeroIndex₀_val p ≠ z₀ :=
+         (not_mem_divisorZeroIndex₀_fiberFinset_iff_val_ne (f := f) z₀ p).1 hpF
+-      have hcontE : Continuous (fun z : ℂ => weierstrassFactor m z) :=
+-        (differentiable_weierstrassFactor m).continuous
++      have hcontE : Continuous (fun z : ℂ => weierstrassFactor_pnt m z) :=
++        (differentiable_weierstrassFactor_pnt m).continuous
+       have hdiv : Continuous fun z : ℂ => z / divisorZeroIndex₀_val p := by
+         simpa [div_eq_mul_inv] using! (continuous_id.mul continuous_const)
+-      have hcont : Continuous fun z : ℂ => weierstrassFactor m (z / divisorZeroIndex₀_val p) :=
++      have hcont : Continuous fun z : ℂ => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) :=
+         hcontE.comp hdiv
+-      have : ContinuousOn (fun z : ℂ => weierstrassFactor m (z / divisorZeroIndex₀_val p) - 1) K :=
++      have : ContinuousOn (fun z : ℂ => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) - 1) K :=
+         (hcont.continuousOn.sub continuous_const.continuousOn)
+       simpa [g, term, divisorComplementFactor, mem_divisorZeroIndex₀_fiberFinset, hvalne] using this
+   have hprod :
+@@ -342,7 +342,7 @@ theorem tendstoLocallyUniformlyOn_divisorComplementPartialProduct_univ
+         (fun (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ))) (z : ℂ) =>
+           ∏ p ∈ s,
+             if divisorZeroIndex₀_val p = z₀ then (1 : ℂ)
+-            else weierstrassFactor m (z / divisorZeroIndex₀_val p))
++            else weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+         (divisorComplementCanonicalProduct m f z₀)
+         Filter.atTop
+         (Set.univ : Set ℂ) := by
+@@ -388,7 +388,7 @@ lemma divisorPartialProduct_eq_fiber_mul_complement_of_subset
+     divisorZeroIndex₀_fiberFinset (f := f) z₀
+   let P : divisorZeroIndex₀ f (Set.univ : Set ℂ) → Prop := fun p => p ∈ fiber
+   let term : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℂ :=
+-    fun p => weierstrassFactor m (z / divisorZeroIndex₀_val p)
++    fun p => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
+   have hfilter : s.filter P = fiber := by
+     ext p
+     constructor
+@@ -438,7 +438,7 @@ lemma divisorComplementPartialProduct_ne_zero_on_ball
+     by_cases hpF : p ∈ divisorZeroIndex₀_fiberFinset (f := f) z₀
+     · simp only [divisorComplementFactor_eq_one_of_mem m f z₀ p z hpF]
+       exact one_ne_zero
+-    · have hne : weierstrassFactor m (z / divisorZeroIndex₀_val p) ≠ 0 :=
++    · have hne : weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) ≠ 0 :=
+         weierstrassFactor_div_ne_zero_on_ball_of_not_mem_fiberFinset
+           (m := m) (f := f) (z₀ := z₀) (ε := ε) hball p hpF z hz
+       rw [divisorComplementFactor_eq_weierstrassFactor_of_not_mem m f z₀ p z hpF]
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorConvergence.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorConvergence.lean
+index 0167746..4c67a14 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorConvergence.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorConvergence.lean
+@@ -183,14 +183,14 @@ theorem hasProdUniformlyOn_divisorCanonicalProduct_univ
+       ‖divisorZeroIndex₀_val p‖⁻¹ ^ (m + 1))) :
+     HasProdUniformlyOn
+       (fun (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (z : ℂ) =>
+-        weierstrassFactor m (z / divisorZeroIndex₀_val p))
++        weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+       (divisorCanonicalProduct m f (Set.univ : Set ℂ)) K := by
+   rcases (isBounded_iff_forall_norm_le.1 hK.isBounded) with ⟨R0, hR0⟩
+   set R : ℝ := max R0 1
+   have hRpos : 0 < R := lt_of_lt_of_le (by norm_num : (0 : ℝ) < 1) (le_max_right _ _)
+   have hnormK : ∀ z ∈ K, ‖z‖ ≤ R := fun z hzK => le_trans (hR0 z hzK) (le_max_left _ _)
+   let g : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℂ → ℂ :=
+-    fun p z => weierstrassFactor m (z / divisorZeroIndex₀_val p) - 1
++    fun p z => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) - 1
+   let u : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℝ :=
+     fun p => (4 * R ^ (m + 1)) * (‖divisorZeroIndex₀_val p‖⁻¹ ^ (m + 1))
+   have hu : Summable u := h_sum.mul_left (4 * R ^ (m + 1))
+@@ -213,7 +213,7 @@ theorem hasProdUniformlyOn_divisorCanonicalProduct_univ
+     have hz_div : ‖z / divisorZeroIndex₀_val p‖ ≤ (1 / 2 : ℝ) := by
+       exact norm_div_le_half_of_norm_le_of_two_mul_lt hRpos hzle hp
+     have hE :
+-        ‖weierstrassFactor m (z / divisorZeroIndex₀_val p) - 1‖ ≤
++        ‖weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) - 1‖ ≤
+           4 * ‖z / divisorZeroIndex₀_val p‖ ^ (m + 1) :=
+       weierstrassFactor_sub_one_pow_bound (m := m) (z := z / divisorZeroIndex₀_val p) hz_div
+     have hz_pow :
+@@ -233,11 +233,11 @@ theorem hasProdUniformlyOn_divisorCanonicalProduct_univ
+     nlinarith [hE, hz_pow]
+   have hcts : ∀ p, ContinuousOn (g p) K := by
+     intro p
+-    have hcontE : Continuous (fun z : ℂ => weierstrassFactor m z) :=
+-      (differentiable_weierstrassFactor m).continuous
++    have hcontE : Continuous (fun z : ℂ => weierstrassFactor_pnt m z) :=
++      (differentiable_weierstrassFactor_pnt m).continuous
+     have hdiv : Continuous fun z : ℂ => z / divisorZeroIndex₀_val p := by
+       simpa [div_eq_mul_inv] using! (continuous_id.mul continuous_const)
+-    have hcont : Continuous fun z : ℂ => weierstrassFactor m (z / divisorZeroIndex₀_val p) :=
++    have hcont : Continuous fun z : ℂ => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) :=
+       hcontE.comp hdiv
+     simpa only [g] using hcont.continuousOn.fun_sub continuous_const.continuousOn
+   have hprod :
+@@ -257,11 +257,11 @@ theorem hasProdLocallyUniformlyOn_divisorCanonicalProduct_univ
+       ‖divisorZeroIndex₀_val p‖⁻¹ ^ (m + 1))) :
+     HasProdLocallyUniformlyOn
+       (fun (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (z : ℂ) =>
+-        weierstrassFactor m (z / divisorZeroIndex₀_val p))
++        weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+       (divisorCanonicalProduct m f (Set.univ : Set ℂ))
+       (Set.univ : Set ℂ) := by
+   refine hasProdLocallyUniformlyOn_of_forall_compact
+-      (f := fun p z => weierstrassFactor m (z / divisorZeroIndex₀_val p))
++      (f := fun p z => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+       (g := divisorCanonicalProduct m f (Set.univ : Set ℂ))
+       (s := (Set.univ : Set ℂ)) isOpen_univ ?_
+   intro K hKU hK
+@@ -276,7 +276,7 @@ theorem differentiableOn_divisorCanonicalProduct_univ
+   have hloc :
+       TendstoLocallyUniformlyOn
+         (fun (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ))) (z : ℂ) =>
+-          ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p))
++          ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+         (divisorCanonicalProduct m f (Set.univ : Set ℂ))
+         Filter.atTop (Set.univ : Set ℂ) := by
+     simpa [HasProdLocallyUniformlyOn] using
+@@ -284,15 +284,15 @@ theorem differentiableOn_divisorCanonicalProduct_univ
+   have hF :
+       ∀ᶠ s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ)) in Filter.atTop,
+         DifferentiableOn ℂ
+-          (fun z : ℂ => ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p))
++          (fun z : ℂ => ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+           (Set.univ : Set ℂ) := by
+     refine Filter.Eventually.of_forall ?_
+     intro s
+     have hdiff :
+         Differentiable ℂ
+-          (fun z : ℂ => ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p)) := by
++          (fun z : ℂ => ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)) := by
+       let F : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℂ → ℂ :=
+-        fun p z => weierstrassFactor m (z / divisorZeroIndex₀_val p)
++        fun p z => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
+       have hF' : ∀ p ∈ s, Differentiable ℂ (F p) := by
+         intro p hp
+         have hdiv : Differentiable ℂ (fun z : ℂ => z / divisorZeroIndex₀_val p) := by
+@@ -300,7 +300,7 @@ theorem differentiableOn_divisorCanonicalProduct_univ
+             (differentiable_id : Differentiable ℂ (fun z : ℂ => z)).mul_const
+               ((divisorZeroIndex₀_val p)⁻¹)
+           simp [div_eq_mul_inv]
+-        exact (differentiable_weierstrassFactor m).comp hdiv
++        exact (differentiable_weierstrassFactor_pnt m).comp hdiv
+       simpa [F] using (Differentiable.fun_finsetProd (𝕜 := ℂ) (f := F) (u := s) hF')
+     simpa using hdiff.differentiableOn
+   have : (Filter.atTop : Filter (Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ)))).NeBot :=
+@@ -334,7 +334,7 @@ theorem logDeriv_divisorCanonicalProduct_one_eq_tsum
+       ∑' p : divisorZeroIndex₀ f (Set.univ : Set ℂ),
+         (1 / (z - divisorZeroIndex₀_val p) + 1 / divisorZeroIndex₀_val p) := by
+   let Φ : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℂ → ℂ :=
+-    fun p w => weierstrassFactor 1 (w / divisorZeroIndex₀_val p)
++    fun p w => weierstrassFactor_pnt 1 (w / divisorZeroIndex₀_val p)
+   have hf : ∀ p, Φ p z ≠ 0 := by
+     intro p
+     have hp0 : divisorZeroIndex₀_val p ≠ 0 := divisorZeroIndex₀_val_ne_zero p
+@@ -348,7 +348,7 @@ theorem logDeriv_divisorCanonicalProduct_one_eq_tsum
+         (differentiable_id : Differentiable ℂ (fun w : ℂ => w)).mul_const
+           ((divisorZeroIndex₀_val p)⁻¹)
+       simp [div_eq_mul_inv]
+-    exact ((differentiable_weierstrassFactor 1).comp hdiv).differentiableOn
++    exact ((differentiable_weierstrassFactor_pnt 1).comp hdiv).differentiableOn
+   have hm' : Summable fun p => logDeriv (Φ p) z := by
+     have hm :
+         Summable (fun p : divisorZeroIndex₀ f (Set.univ : Set ℂ) =>
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorFiber.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorFiber.lean
+index c05714e..5246fb9 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorFiber.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorFiber.lean
+@@ -189,7 +189,7 @@ lemma weierstrassFactor_div_ne_zero_on_ball_of_not_mem_fiberFinset
+       Metric.ball z₀ ε ∩ (MeromorphicOn.divisor f (Set.univ : Set ℂ)).support = {z₀})
+     (p : divisorZeroIndex₀ f (Set.univ : Set ℂ))
+     (hp : p ∉ divisorZeroIndex₀_fiberFinset (f := f) z₀) :
+-    ∀ z ∈ Metric.ball z₀ ε, weierstrassFactor m (z / divisorZeroIndex₀_val p) ≠ 0 := by
++    ∀ z ∈ Metric.ball z₀ ε, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) ≠ 0 := by
+   have hp' : divisorZeroIndex₀_val p ≠ z₀ :=
+     (not_mem_divisorZeroIndex₀_fiberFinset_iff_val_ne (f := f) z₀ p).1 hp
+   exact weierstrassFactor_div_ne_zero_on_ball_of_val_ne (m := m) (f := f) (z₀ := z₀)
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorIndex.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorIndex.lean
+index b7291b2..5348e71 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorIndex.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorIndex.lean
+@@ -85,17 +85,17 @@ lemma exists_ball_inter_divisor_support_eq_singleton_of_index
+ 
+ /-- The canonical product attached to the (nonzero) divisor of `f` on `U`. -/
+ noncomputable def divisorCanonicalProduct (m : ℕ) (f : ℂ → ℂ) (U : Set ℂ) (z : ℂ) : ℂ :=
+-  ∏' p : divisorZeroIndex₀ f U, weierstrassFactor m (z / divisorZeroIndex₀_val p)
++  ∏' p : divisorZeroIndex₀ f U, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
+ 
+ /-- Reindex the divisor canonical product along an equivalence. -/
+ theorem divisorCanonicalProduct_eq_tprod_of_equiv
+     {ι : Type*} (m : ℕ) (f : ℂ → ℂ) (U : Set ℂ)
+     (e : ι ≃ divisorZeroIndex₀ f U) (z : ℂ) :
+     divisorCanonicalProduct m f U z =
+-      ∏' i : ι, weierstrassFactor m (z / divisorZeroIndex₀_val (e i)) := by
++      ∏' i : ι, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val (e i)) := by
+   simpa [divisorCanonicalProduct] using
+     (e.tprod_eq (fun p : divisorZeroIndex₀ f U =>
+-      weierstrassFactor m (z / divisorZeroIndex₀_val p))).symm
++      weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))).symm
+ 
+ /-- If a sequence enumerates the nonzero divisor indices, the divisor-indexed product is the
+ corresponding canonical product. -/
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorPartialProductFactor.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorPartialProductFactor.lean
+index 8c88df4..a24180b 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorPartialProductFactor.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorPartialProductFactor.lean
+@@ -39,7 +39,7 @@ equals the number of indices whose value is exactly `z₀`.
+ theorem analyticOrderAt_finset_prod_weierstrassFactor_divisorZeroIndex₀
+     (m : ℕ) (f : ℂ → ℂ)
+     (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ))) (z₀ : ℂ) :
+-    analyticOrderAt (fun z : ℂ => ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p))
++    analyticOrderAt (fun z : ℂ => ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+         z₀ = ((s.filter (fun p => divisorZeroIndex₀_val p = z₀)).card : ℕ∞) := by
+   classical -- needed
+   refine Finset.induction_on s ?base ?step
+@@ -48,13 +48,13 @@ theorem analyticOrderAt_finset_prod_weierstrassFactor_divisorZeroIndex₀
+     by_cases hEq : divisorZeroIndex₀_val p = z₀
+     · have hp0 : divisorZeroIndex₀_val p ≠ 0 := p.property
+       have han_fac :
+-          AnalyticAt ℂ (fun z : ℂ => weierstrassFactor m (z / divisorZeroIndex₀_val p)) z₀ := by
++          AnalyticAt ℂ (fun z : ℂ => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)) z₀ := by
+         exact (differentiable_weierstrassFactor_divisorZeroIndex₀ m p).analyticAt z₀
+-      have han_rest : AnalyticAt ℂ (fun z : ℂ => ∏ q ∈ s, weierstrassFactor m
++      have han_rest : AnalyticAt ℂ (fun z : ℂ => ∏ q ∈ s, weierstrassFactor_pnt m
+           (z / divisorZeroIndex₀_val q)) z₀ := by
+         simpa [divisorPartialProduct] using! analyticAt_divisorPartialProduct m f s z₀
+-      let fac : ℂ → ℂ := fun z : ℂ => weierstrassFactor m (z / divisorZeroIndex₀_val p)
+-      let rest : ℂ → ℂ := fun z : ℂ => ∏ q ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val q)
++      let fac : ℂ → ℂ := fun z : ℂ => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
++      let rest : ℂ → ℂ := fun z : ℂ => ∏ q ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val q)
+       have hmul :
+           analyticOrderAt (fac * rest) z₀ =
+             analyticOrderAt fac z₀ + analyticOrderAt rest z₀ := by
+@@ -70,13 +70,13 @@ theorem analyticOrderAt_finset_prod_weierstrassFactor_divisorZeroIndex₀
+           (fun q => divisorZeroIndex₀_val q = z₀)).card : ℕ∞) := by
+         simpa [rest] using hs
+       have hcongr :
+-          (fun z : ℂ => ∏ q ∈ insert p s, weierstrassFactor m (z / divisorZeroIndex₀_val q))
++          (fun z : ℂ => ∏ q ∈ insert p s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val q))
+             =ᶠ[𝓝 z₀] (fac * rest) := by
+         refine Filter.Eventually.of_forall ?_
+         intro z
+         simp [fac, rest, Finset.prod_insert, hp, Pi.mul_apply]
+       calc
+-        analyticOrderAt (fun z : ℂ => ∏ q ∈ insert p s, weierstrassFactor m
++        analyticOrderAt (fun z : ℂ => ∏ q ∈ insert p s, weierstrassFactor_pnt m
+             (z / divisorZeroIndex₀_val q)) z₀ = analyticOrderAt (fac * rest) z₀ := by
+               simpa using (analyticOrderAt_congr hcongr)
+         _ = analyticOrderAt fac z₀ + analyticOrderAt rest z₀ := hmul
+@@ -85,12 +85,12 @@ theorem analyticOrderAt_finset_prod_weierstrassFactor_divisorZeroIndex₀
+         _ = (((insert p s).filter (fun q => divisorZeroIndex₀_val q = z₀)).card : ℕ∞) := by
+               simp [hcard, Nat.add_comm]
+     · have han_fac :
+-          AnalyticAt ℂ (fun z : ℂ => weierstrassFactor m (z / divisorZeroIndex₀_val p)) z₀ := by
++          AnalyticAt ℂ (fun z : ℂ => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)) z₀ := by
+         exact (differentiable_weierstrassFactor_divisorZeroIndex₀ m p).analyticAt z₀
+-      have hfac0 : analyticOrderAt (fun z : ℂ => weierstrassFactor m
++      have hfac0 : analyticOrderAt (fun z : ℂ => weierstrassFactor_pnt m
+           (z / divisorZeroIndex₀_val p)) z₀ = 0 := by
+         have hp0 : divisorZeroIndex₀_val p ≠ 0 := p.property
+-        have hval : weierstrassFactor m (z₀ / divisorZeroIndex₀_val p) ≠ 0 := by
++        have hval : weierstrassFactor_pnt m (z₀ / divisorZeroIndex₀_val p) ≠ 0 := by
+           have : (z₀ / divisorZeroIndex₀_val p) ≠ 1 := by
+             intro h1
+             have : z₀ = divisorZeroIndex₀_val p := by
+@@ -104,23 +104,23 @@ theorem analyticOrderAt_finset_prod_weierstrassFactor_divisorZeroIndex₀
+           (Finset.filter (fun q => divisorZeroIndex₀_val q = z₀) (insert p s)).card =
+             (Finset.filter (fun q => divisorZeroIndex₀_val q = z₀) s).card := by
+         simp [hEq, Finset.filter_insert]
+-      have han_rest : AnalyticAt ℂ (fun z : ℂ => ∏ q ∈ s, weierstrassFactor m
++      have han_rest : AnalyticAt ℂ (fun z : ℂ => ∏ q ∈ s, weierstrassFactor_pnt m
+           (z / divisorZeroIndex₀_val q)) z₀ := by
+         simpa [divisorPartialProduct] using! analyticAt_divisorPartialProduct m f s z₀
+-      let fac : ℂ → ℂ := fun z : ℂ => weierstrassFactor m (z / divisorZeroIndex₀_val p)
+-      let rest : ℂ → ℂ := fun z : ℂ => ∏ q ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val q)
++      let fac : ℂ → ℂ := fun z : ℂ => weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
++      let rest : ℂ → ℂ := fun z : ℂ => ∏ q ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val q)
+       have hmul :
+           analyticOrderAt (fac * rest) z₀ =
+             analyticOrderAt fac z₀ + analyticOrderAt rest z₀ := by
+         simpa [fac, rest] using (analyticOrderAt_mul (z₀ := z₀) han_fac han_rest)
+       have hcongr :
+-          (fun z : ℂ => ∏ q ∈ insert p s, weierstrassFactor m (z / divisorZeroIndex₀_val q))
++          (fun z : ℂ => ∏ q ∈ insert p s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val q))
+             =ᶠ[𝓝 z₀] (fac * rest) := by
+         refine Filter.Eventually.of_forall ?_
+         intro z
+         simp [fac, rest, Finset.prod_insert, hp, Pi.mul_apply]
+       calc
+-        analyticOrderAt (fun z : ℂ => ∏ q ∈ insert p s, weierstrassFactor m
++        analyticOrderAt (fun z : ℂ => ∏ q ∈ insert p s, weierstrassFactor_pnt m
+         (z / divisorZeroIndex₀_val q)) z₀
+             = analyticOrderAt (fac * rest) z₀ := by
+               simpa using (analyticOrderAt_congr hcongr)
+@@ -141,7 +141,7 @@ theorem analyticOrderNatAt_finset_prod_weierstrassFactor_divisorZeroIndex₀
+     (m : ℕ) (f : ℂ → ℂ)
+     (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ))) (z₀ : ℂ) :
+     analyticOrderNatAt
+-        (fun z : ℂ => ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p)) z₀ =
++        (fun z : ℂ => ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)) z₀ =
+       (s.filter (fun p => divisorZeroIndex₀_val p = z₀)).card := by
+   simpa [analyticOrderNatAt] using
+     (congrArg ENat.toNat
+@@ -153,7 +153,7 @@ theorem analyticOrderAt_partialProduct_eq_fiberCard_of_subset
+     (s : Finset (divisorZeroIndex₀ f (Set.univ : Set ℂ)))
+     (hs : divisorZeroIndex₀_fiberFinset (f := f) z₀ ⊆ s) :
+     analyticOrderAt
+-        (fun z : ℂ => ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p))
++        (fun z : ℂ => ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+         z₀ = ((divisorZeroIndex₀_fiberFinset (f := f) z₀).card : ℕ∞) := by
+   have h :=
+     analyticOrderAt_finset_prod_weierstrassFactor_divisorZeroIndex₀
+@@ -179,10 +179,10 @@ theorem exists_analyticAt_eq_pow_smul_of_partialProduct_contains_fiber
+     (hs : divisorZeroIndex₀_fiberFinset (f := f) z₀ ⊆ s) :
+     ∃ g : ℂ → ℂ,
+       AnalyticAt ℂ g z₀ ∧ g z₀ ≠ 0 ∧
+-        (fun z : ℂ => ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p))
++        (fun z : ℂ => ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+           =ᶠ[𝓝 z₀]
+           fun z : ℂ => (z - z₀) ^ (divisorZeroIndex₀_fiberFinset (f := f) z₀).card • g z := by
+-  let F : ℂ → ℂ := fun z : ℂ => ∏ p ∈ s, weierstrassFactor m (z / divisorZeroIndex₀_val p)
++  let F : ℂ → ℂ := fun z : ℂ => ∏ p ∈ s, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p)
+   have hF_ana : AnalyticAt ℂ F z₀ := by
+     simpa [F, divisorPartialProduct] using! analyticAt_divisorPartialProduct m f s z₀
+   have hOrder :
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorQuotientConvergence.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorQuotientConvergence.lean
+index 3a45665..7368e8f 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorQuotientConvergence.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorQuotientConvergence.lean
+@@ -36,7 +36,7 @@ theorem tendstoLocallyUniformlyOn_divisorPartialProduct_univ
+   have hprod :
+       HasProdLocallyUniformlyOn
+         (fun (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (z : ℂ) =>
+-          weierstrassFactor m (z / divisorZeroIndex₀_val p))
++          weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p))
+         (divisorCanonicalProduct m f (Set.univ : Set ℂ))
+         (Set.univ : Set ℂ) :=
+     hasProdLocallyUniformlyOn_divisorCanonicalProduct_univ (m := m) (f := f) h_sum
+@@ -316,7 +316,7 @@ theorem divisorComplementCanonicalProduct_ne_zero_at
+     divisorComplementCanonicalProduct m f z₀ z₀ ≠ 0 := by
+   let Φ : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℂ :=
+     fun p => if divisorZeroIndex₀_val p = z₀ then (1 : ℂ)
+-      else weierstrassFactor m (z₀ / divisorZeroIndex₀_val p)
++      else weierstrassFactor_pnt m (z₀ / divisorZeroIndex₀_val p)
+   let a : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℂ := fun p => Φ p - 1
+   have hΦ_ne : ∀ p, Φ p ≠ 0 := by
+     intro p
+@@ -332,10 +332,10 @@ theorem divisorComplementCanonicalProduct_ne_zero_at
+           exact (show False from (by simpa using (show (0 : ℂ) ≠ (1 : ℂ) from by simp) h01))
+         · have : z₀ = divisorZeroIndex₀_val p := (div_eq_one_iff_eq hp0).1 h
+           exact hval this.symm
+-      have hE : weierstrassFactor m (z₀ / divisorZeroIndex₀_val p) ≠ 0 := by
++      have hE : weierstrassFactor_pnt m (z₀ / divisorZeroIndex₀_val p) ≠ 0 := by
+         intro h0
+         have : z₀ / divisorZeroIndex₀_val p = (1 : ℂ) :=
+-          (weierstrassFactor_eq_zero_iff (m := m) (z := z₀ / divisorZeroIndex₀_val p)).1 h0
++          (weierstrassFactor_eq_zero_iff_pnt (m := m) (z := z₀ / divisorZeroIndex₀_val p)).1 h0
+         exact hz this
+       simp [Φ, hp, hE]
+   have hz0_le : ‖z₀‖ ≤ max ‖z₀‖ 1 := le_max_left _ _
+@@ -384,7 +384,7 @@ theorem divisorComplementCanonicalProduct_ne_zero_at
+           _ = (1 / 2 : ℝ) := hRhalf
+       exact le_of_lt hzlt
+     have hE :
+-        ‖weierstrassFactor m (z₀ / divisorZeroIndex₀_val p) - 1‖ ≤
++        ‖weierstrassFactor_pnt m (z₀ / divisorZeroIndex₀_val p) - 1‖ ≤
+           4 * ‖z₀ / divisorZeroIndex₀_val p‖ ^ (m + 1) :=
+       weierstrassFactor_sub_one_pow_bound (m := m) (z := z₀ / divisorZeroIndex₀_val p) hz_div
+     have hz_pow :
+@@ -405,10 +405,10 @@ theorem divisorComplementCanonicalProduct_ne_zero_at
+       have : ‖divisorZeroIndex₀_val p‖ ≤ R := by
+         simp [h, R]  -- `‖z₀‖ ≤ max ‖z₀‖ 1`
+       exact (not_lt_of_ge this) (lt_trans (by nlinarith [hRpos]) hp)
+-    have ha : ‖a p‖ = ‖weierstrassFactor m (z₀ / divisorZeroIndex₀_val p) - 1‖ := by
++    have ha : ‖a p‖ = ‖weierstrassFactor_pnt m (z₀ / divisorZeroIndex₀_val p) - 1‖ := by
+       simp [a, Φ, hp_ne, sub_eq_add_neg]
+     calc
+-      ‖a p‖ = ‖weierstrassFactor m (z₀ / divisorZeroIndex₀_val p) - 1‖ := ha
++      ‖a p‖ = ‖weierstrassFactor_pnt m (z₀ / divisorZeroIndex₀_val p) - 1‖ := ha
+       _ ≤ 4 * ‖z₀ / divisorZeroIndex₀_val p‖ ^ (m + 1) := by
+             simpa [sub_eq_add_neg, add_comm] using hE
+       _ ≤ 4 * (R ^ (m + 1) * (‖divisorZeroIndex₀_val p‖⁻¹ ^ (m + 1))) := by
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorUnits.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorUnits.lean
+index ad24824..663e2fe 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorUnits.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/DivisorUnits.lean
+@@ -12,7 +12,7 @@ public import PrimeNumberTheoremAnd.Mathlib.Analysis.Complex.WeierstrassFactor
+ # Local nonvanishing for divisor-indexed Weierstrass factors
+ 
+ This file provides local nonvanishing statements for the factors
+-`weierstrassFactor m (z / a)` indexed by `divisorZeroIndex₀`, on punctured balls that isolate a
++`weierstrassFactor_pnt m (z / a)` indexed by `divisorZeroIndex₀`, on punctured balls that isolate a
+ single divisor-support point.
+ -/
+ 
+@@ -39,11 +39,11 @@ lemma weierstrassFactor_div_ne_zero_on_ball_of_val_ne
+     (m : ℕ) {f : ℂ → ℂ} {z₀ : ℂ} {ε : ℝ}
+     (hball : Metric.ball z₀ ε ∩ (MeromorphicOn.divisor f (Set.univ : Set ℂ)).support = {z₀})
+     (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (hp : divisorZeroIndex₀_val p ≠ z₀) :
+-    ∀ z ∈ Metric.ball z₀ ε, weierstrassFactor m (z / divisorZeroIndex₀_val p) ≠ 0 := by
++    ∀ z ∈ Metric.ball z₀ ε, weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) ≠ 0 := by
+   intro z hzball h0
+   have hz_eq : z = divisorZeroIndex₀_val p := by
+     have hdiv1 : z / divisorZeroIndex₀_val p = 1 := by
+-      simpa [weierstrassFactor_eq_zero_iff (m := m)] using h0
++      simpa [weierstrassFactor_eq_zero_iff_pnt (m := m)] using h0
+     have ha : divisorZeroIndex₀_val p ≠ 0 := divisorZeroIndex₀_val_ne_zero p
+     exact (div_eq_one_iff_eq ha).1 hdiv1
+   have hz_support : z ∈ (MeromorphicOn.divisor f (Set.univ : Set ℂ)).support := by
+@@ -64,7 +64,7 @@ lemma weierstrassFactor_div_ne_zero_on_ball_punctured
+     (hball : Metric.ball z₀ ε ∩ (MeromorphicOn.divisor f (Set.univ : Set ℂ)).support = {z₀}) :
+     ∀ z ∈ Metric.ball z₀ ε, z ≠ z₀ →
+       ∀ p : divisorZeroIndex₀ f (Set.univ : Set ℂ),
+-        weierstrassFactor m (z / divisorZeroIndex₀_val p) ≠ 0 := by
++        weierstrassFactor_pnt m (z / divisorZeroIndex₀_val p) ≠ 0 := by
+   intro z hz hz0 p
+   by_cases hp : divisorZeroIndex₀_val p = z₀
+   · have hz1 : z / divisorZeroIndex₀_val p ≠ (1 : ℂ) := by
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/ExpPoly/Growth.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/ExpPoly/Growth.lean
+index 25a614a..75d5040 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/ExpPoly/Growth.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/ExpPoly/Growth.lean
+@@ -59,7 +59,7 @@ private lemma exists_pow_eq_complex {n : ℕ} (hn : 0 < n) (w : ℂ) : ∃ z : 
+     calc
+       (Complex.exp (Complex.log w / n)) ^ n
+           = Complex.exp ((n : ℂ) * (Complex.log w / n)) := by
+-              simpa using (Complex.exp_nat_mul (Complex.log w / n) n).symm
++              simpa using (Complex.exp_nat_mul n (Complex.log w / n)).symm
+       _ = Complex.exp (Complex.log w) := by
+             have : (n : ℂ) * (Complex.log w / n) = Complex.log w := by
+               field_simp [hn0]
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Growth.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Growth.lean
+index eee23ed..22bf27c 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Growth.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Growth.lean
+@@ -134,11 +134,11 @@ theorem norm_inv_hadamardDenominator_le_exp_on_cartan_circle
+   have hpow_inv_le1 : ‖(u ^ analyticOrderNatAt f 0)⁻¹‖ ≤ 1 :=
+     Complex.norm_inv_pow_le_one_of_one_le_norm u (analyticOrderNatAt f 0) (by simpa [hur] using hr1)
+   let fac : divisorZeroIndex₀ f (Set.univ : Set ℂ) → ℂ :=
+-    fun p => weierstrassFactor m (u / divisorZeroIndex₀_val p)
++    fun p => weierstrassFactor_pnt m (u / divisorZeroIndex₀_val p)
+   have hloc :
+       HasProdLocallyUniformlyOn
+         (fun (p : divisorZeroIndex₀ f (Set.univ : Set ℂ)) (w : ℂ) =>
+-          weierstrassFactor m (w / divisorZeroIndex₀_val p))
++          weierstrassFactor_pnt m (w / divisorZeroIndex₀_val p))
+         (divisorCanonicalProduct m f (Set.univ : Set ℂ))
+         (Set.univ : Set ℂ) :=
+     hasProdLocallyUniformlyOn_divisorCanonicalProduct_univ (m := m) (f := f) h_sum
+@@ -166,7 +166,7 @@ theorem norm_inv_hadamardDenominator_le_exp_on_cartan_circle
+       have hval0 : divisorZeroIndex₀_val p ≠ 0 := divisorZeroIndex₀_val_ne_zero p
+       have hmτ : (m : ℝ) ≤ τ := le_trans hmρ (le_of_lt hτ)
+       have hnear :
+-          ‖(weierstrassFactor m (u / divisorZeroIndex₀_val p))⁻¹‖
++          ‖(weierstrassFactor_pnt m (u / divisorZeroIndex₀_val p))⁻¹‖
+             ≤ Real.exp (CartanBound.φ (r / ap p) + (m : ℝ) * (1 + (r / ap p) ^ τ)) := by
+         simpa [ap] using
+           (norm_inv_weierstrassFactor_le_exp_near (m := m) (τ := τ) (r := r)
+@@ -188,7 +188,7 @@ theorem norm_inv_hadamardDenominator_le_exp_on_cartan_circle
+           (by nlinarith [hlarge])
+       have hτ_le : τ ≤ (m + 1 : ℝ) := le_of_lt hτ_lt
+       have hfar :
+-          ‖(weierstrassFactor m (u / divisorZeroIndex₀_val p))⁻¹‖ ≤
++          ‖(weierstrassFactor_pnt m (u / divisorZeroIndex₀_val p))⁻¹‖ ≤
+             Real.exp ((2 : ℝ) * (r / ap p) ^ τ) := by
+         simpa [ap] using
+           (norm_inv_weierstrassFactor_le_exp_far (m := m) (τ := τ) (r := r)
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Order.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Order.lean
+index 02e0c42..74c9f6d 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Order.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Order.lean
+@@ -213,7 +213,7 @@ theorem hadamard_factorization_of_order_reindex {ι : Type*} {f : ℂ → ℂ} {
+         f z =
+           Complex.exp (Polynomial.eval z P) *
+             z ^ (analyticOrderNatAt f 0) *
+-            (∏' i : ι, weierstrassFactor (Nat.floor ρ)
++            (∏' i : ι, weierstrassFactor_pnt (Nat.floor ρ)
+               (z / divisorZeroIndex₀_val (e i))) := by
+   classical
+   rcases hadamard_factorization_of_order (f := f) (ρ := ρ) hρ hnot horder with
+@@ -290,7 +290,7 @@ theorem hadamard_factorization_of_order_centered_reindex {ι : Type*} {f : ℂ 
+         f z =
+           Complex.exp (Polynomial.eval (z - c) P) *
+             (z - c) ^ (analyticOrderNatAt f c) *
+-            (∏' i : ι, weierstrassFactor (Nat.floor ρ)
++            (∏' i : ι, weierstrassFactor_pnt (Nat.floor ρ)
+               ((z - c) / divisorZeroIndex₀_val (e i))) := by
+   classical
+   rcases hadamard_factorization_of_order_centered
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/WeierstrassFactor.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/WeierstrassFactor.lean
+index a6744f7..76306af 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/WeierstrassFactor.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/WeierstrassFactor.lean
+@@ -17,14 +17,14 @@ public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+ # Weierstrass elementary factors
+ 
+ We define the Weierstrass elementary factors
+-`E_m(z) = (1 - z) * exp (∑_{k=1}^m z^k / k)` (as `Complex.weierstrassFactor`) and prove basic
++`E_m(z) = (1 - z) * exp (∑_{k=1}^m z^k / k)` (as `Complex.weierstrassFactor_pnt`) and prove basic
+ properties and estimates
+ 
+ ## Main definitions
+ 
+ * `Complex.partialLogSum m z`: the truncation of `-log (1 - z)`, defined via `Complex.logTaylor`
+ * `Complex.logTail m z`: the tail `∑_{k>m} z^k / k` as a `tsum` starting at `m + 1`
+-* `Complex.weierstrassFactor m z`: the elementary factor `E_m(z)`
++* `Complex.weierstrassFactor_pnt m z`: the elementary factor `E_m(z)`
+ 
+ ## Main results
+ 
+@@ -49,47 +49,47 @@ namespace Complex
+ /-! ## The Weierstrass factor -/
+ 
+ /-- The Weierstrass elementary factor `E_m`. -/
+-def weierstrassFactor (m : ℕ) (z : ℂ) : ℂ :=
++def weierstrassFactor_pnt (m : ℕ) (z : ℂ) : ℂ :=
+   (1 - z) * exp (partialLogSum m z)
+ 
+-lemma weierstrassFactor_def (m : ℕ) (z : ℂ) :
+-    weierstrassFactor m z = (1 - z) * exp (partialLogSum m z) := by
+-  simp [weierstrassFactor]
++lemma weierstrassFactor_def_pnt (m : ℕ) (z : ℂ) :
++    weierstrassFactor_pnt m z = (1 - z) * exp (partialLogSum m z) := by
++  simp [weierstrassFactor_pnt]
+ 
+ @[simp]
+-lemma weierstrassFactor_zero (z : ℂ) : weierstrassFactor 0 z = 1 - z := by
+-  simp [weierstrassFactor]
++lemma weierstrassFactor_zero_pnt (z : ℂ) : weierstrassFactor_pnt 0 z = 1 - z := by
++  simp [weierstrassFactor_pnt]
+ 
+ @[simp]
+-lemma weierstrassFactor_at_zero (m : ℕ) : weierstrassFactor m 0 = 1 := by
+-  simp [weierstrassFactor, partialLogSum_at_zero]
++lemma weierstrassFactor_at_zero (m : ℕ) : weierstrassFactor_pnt m 0 = 1 := by
++  simp [weierstrassFactor_pnt, partialLogSum_at_zero]
+ 
+ @[simp]
+-lemma weierstrassFactor_at_one (m : ℕ) : weierstrassFactor m 1 = 0 := by
+-  simp [weierstrassFactor]
++lemma weierstrassFactor_at_one (m : ℕ) : weierstrassFactor_pnt m 1 = 0 := by
++  simp [weierstrassFactor_pnt]
+ 
+-lemma weierstrassFactor_eq_zero_iff (m : ℕ) (z : ℂ) :
+-    weierstrassFactor m z = 0 ↔ z = 1 := by
++lemma weierstrassFactor_eq_zero_iff_pnt (m : ℕ) (z : ℂ) :
++    weierstrassFactor_pnt m z = 0 ↔ z = 1 := by
+   constructor
+   · intro hz
+-    rw [weierstrassFactor] at hz
++    rw [weierstrassFactor_pnt] at hz
+     rcases mul_eq_zero.mp hz with h1 | h2
+     · exact (sub_eq_zero.mp h1).symm
+     · exact absurd h2 (exp_ne_zero _)
+   · rintro rfl
+-    simp [weierstrassFactor]
++    simp [weierstrassFactor_pnt]
+ 
+ lemma weierstrassFactor_ne_zero_iff (m : ℕ) (z : ℂ) :
+-    weierstrassFactor m z ≠ 0 ↔ z ≠ 1 := by
+-  simpa [ne_eq] using (not_congr (weierstrassFactor_eq_zero_iff (m := m) (z := z)))
++    weierstrassFactor_pnt m z ≠ 0 ↔ z ≠ 1 := by
++  simpa [ne_eq] using (not_congr (weierstrassFactor_eq_zero_iff_pnt (m := m) (z := z)))
+ 
+ lemma weierstrassFactor_ne_zero_of_ne_one (m : ℕ) {z : ℂ} (hz : z ≠ 1) :
+-    weierstrassFactor m z ≠ 0 :=
++    weierstrassFactor_pnt m z ≠ 0 :=
+   (weierstrassFactor_ne_zero_iff (m := m) (z := z)).2 hz
+ 
+-lemma weierstrassFactor_div_eq_zero_iff (m : ℕ) {a z : ℂ} (ha : a ≠ 0) :
+-    weierstrassFactor m (z / a) = 0 ↔ z = a := by
+-  rw [weierstrassFactor_eq_zero_iff]
++lemma weierstrassFactor_div_eq_zero_iff_pnt (m : ℕ) {a z : ℂ} (ha : a ≠ 0) :
++    weierstrassFactor_pnt m (z / a) = 0 ↔ z = a := by
++  rw [weierstrassFactor_eq_zero_iff_pnt]
+   constructor
+   · intro hz
+     simpa using (div_eq_iff ha).mp hz
+@@ -97,18 +97,18 @@ lemma weierstrassFactor_div_eq_zero_iff (m : ℕ) {a z : ℂ} (ha : a ≠ 0) :
+     exact (div_eq_iff ha).mpr (by simpa only [one_mul] using hz)
+ 
+ lemma weierstrassFactor_div_ne_zero_iff (m : ℕ) {a z : ℂ} (ha : a ≠ 0) :
+-    weierstrassFactor m (z / a) ≠ 0 ↔ z ≠ a := by
++    weierstrassFactor_pnt m (z / a) ≠ 0 ↔ z ≠ a := by
+   rw [not_iff_not]
+-  exact weierstrassFactor_div_eq_zero_iff m ha
++  exact weierstrassFactor_div_eq_zero_iff_pnt m ha
+ 
+-lemma differentiable_weierstrassFactor (m : ℕ) :
+-    Differentiable ℂ (fun z : ℂ => weierstrassFactor m z) := by
+-  simpa [weierstrassFactor] using!
++lemma differentiable_weierstrassFactor_pnt (m : ℕ) :
++    Differentiable ℂ (fun z : ℂ => weierstrassFactor_pnt m z) := by
++  simpa [weierstrassFactor_pnt] using!
+     ((differentiable_const (c := (1 : ℂ))).sub differentiable_id).mul
+       (differentiable_exp.comp (differentiable_partialLogSum m))
+ 
+ lemma hasDerivAt_weierstrassFactor_at_one (m : ℕ) :
+-    HasDerivAt (weierstrassFactor m) (-Complex.exp (partialLogSum m 1)) 1 := by
++    HasDerivAt (weierstrassFactor_pnt m) (-Complex.exp (partialLogSum m 1)) 1 := by
+   have hsub : HasDerivAt (fun z : ℂ => 1 - z) (-1) 1 := by
+     simpa using! (hasDerivAt_const (1 : ℂ) (c := (1 : ℂ))).sub (hasDerivAt_id 1)
+   have hexp :
+@@ -116,46 +116,46 @@ lemma hasDerivAt_weierstrassFactor_at_one (m : ℕ) :
+         ((∑ j ∈ Finset.range m, (1 : ℂ) ^ j) * Complex.exp (partialLogSum m 1)) 1 := by
+     simpa [mul_comm] using!
+       (Complex.hasDerivAt_exp (partialLogSum m 1)).comp 1 (hasDerivAt_partialLogSum m 1)
+-  simpa [weierstrassFactor] using! hsub.mul hexp
++  simpa [weierstrassFactor_pnt] using! hsub.mul hexp
+ 
+ @[simp]
+ lemma deriv_weierstrassFactor_at_one (m : ℕ) :
+-    deriv (weierstrassFactor m) 1 = -Complex.exp (partialLogSum m 1) :=
++    deriv (weierstrassFactor_pnt m) 1 = -Complex.exp (partialLogSum m 1) :=
+   (hasDerivAt_weierstrassFactor_at_one m).deriv
+ 
+ lemma deriv_weierstrassFactor_at_one_ne_zero (m : ℕ) :
+-    deriv (weierstrassFactor m) 1 ≠ 0 := by
++    deriv (weierstrassFactor_pnt m) 1 ≠ 0 := by
+   simp [deriv_weierstrassFactor_at_one]
+ 
+ lemma hasDerivAt_weierstrassFactor_div_at_self (m : ℕ) {a : ℂ} (ha : a ≠ 0) :
+-    HasDerivAt (fun z : ℂ ↦ weierstrassFactor m (z / a))
++    HasDerivAt (fun z : ℂ ↦ weierstrassFactor_pnt m (z / a))
+       ((-Complex.exp (partialLogSum m 1)) / a) a := by
+   have hcomp :
+-      HasDerivAt ((weierstrassFactor m) ∘ fun z : ℂ ↦ z / a)
++      HasDerivAt ((weierstrassFactor_pnt m) ∘ fun z : ℂ ↦ z / a)
+         ((-Complex.exp (partialLogSum m 1)) * (1 / a)) a :=
+-    HasDerivAt.comp (x := a) (h := fun z : ℂ ↦ z / a) (h₂ := weierstrassFactor m)
++    HasDerivAt.comp (x := a) (h := fun z : ℂ ↦ z / a) (h₂ := weierstrassFactor_pnt m)
+       (by simpa [ha] using hasDerivAt_weierstrassFactor_at_one m)
+       ((hasDerivAt_id a).div_const a)
+   simpa [Function.comp, div_eq_mul_inv, mul_comm, mul_left_comm, mul_assoc] using! hcomp
+ 
+ @[simp]
+ lemma deriv_weierstrassFactor_div_at_self (m : ℕ) {a : ℂ} (ha : a ≠ 0) :
+-    deriv (fun z : ℂ ↦ weierstrassFactor m (z / a)) a =
++    deriv (fun z : ℂ ↦ weierstrassFactor_pnt m (z / a)) a =
+       (-Complex.exp (partialLogSum m 1)) / a :=
+   (hasDerivAt_weierstrassFactor_div_at_self m ha).deriv
+ 
+ lemma deriv_weierstrassFactor_div_at_self_ne_zero (m : ℕ) {a : ℂ} (ha : a ≠ 0) :
+-    deriv (fun z : ℂ ↦ weierstrassFactor m (z / a)) a ≠ 0 := by
++    deriv (fun z : ℂ ↦ weierstrassFactor_pnt m (z / a)) a ≠ 0 := by
+   simp [deriv_weierstrassFactor_div_at_self, ha]
+ 
+ /-- The elementary factor `z ↦ E_m (z / a)` has a simple zero at `a`. -/
+ theorem analyticOrderAt_weierstrassFactor_div_self (m : ℕ) {a : ℂ} (ha : a ≠ 0) :
+-    analyticOrderAt (fun z : ℂ => weierstrassFactor m (z / a)) a = (1 : ℕ∞) := by
+-  set F : ℂ → ℂ := fun z => weierstrassFactor m (z / a)
++    analyticOrderAt (fun z : ℂ => weierstrassFactor_pnt m (z / a)) a = (1 : ℕ∞) := by
++  set F : ℂ → ℂ := fun z => weierstrassFactor_pnt m (z / a)
+   have hF : AnalyticAt ℂ F a := by
+     have hdiv : Differentiable ℂ (fun z : ℂ => z / a) := by
+       simp [div_eq_mul_inv]
+-    have hdiff : Differentiable ℂ F := (differentiable_weierstrassFactor m).comp hdiv
++    have hdiff : Differentiable ℂ F := (differentiable_weierstrassFactor_pnt m).comp hdiv
+     exact Differentiable.analyticAt (f := F) hdiff a
+   let g : ℂ → ℂ := fun z => (-a⁻¹) * Complex.exp (partialLogSum m (z / a))
+   have hg : AnalyticAt ℂ g a := by
+@@ -182,18 +182,18 @@ theorem analyticOrderAt_weierstrassFactor_div_self (m : ℕ) {a : ℂ} (ha : a 
+     simp [div_eq_mul_inv, h1]
+     ring
+   simp only [F, g, pow_one, smul_eq_mul]
+-  rw [weierstrassFactor_def]
++  rw [weierstrassFactor_def_pnt]
+   simp [hlin, mul_assoc]
+ 
+ /-- The natural-valued analytic order of `z ↦ E_m (z / a)` at `a` is `1`. -/
+ theorem analyticOrderNatAt_weierstrassFactor_div_self (m : ℕ) {a : ℂ} (ha : a ≠ 0) :
+-    analyticOrderNatAt (fun z : ℂ => weierstrassFactor m (z / a)) a = 1 := by
++    analyticOrderNatAt (fun z : ℂ => weierstrassFactor_pnt m (z / a)) a = 1 := by
+   simp [analyticOrderNatAt, analyticOrderAt_weierstrassFactor_div_self (m := m) ha]
+ 
+ /-- For `‖z‖ < 1` and `z ≠ 1`, `E_m(z) = exp(-logTail_m(z))`. -/
+ lemma weierstrassFactor_eq_exp_neg_tail (m : ℕ) {z : ℂ} (hz : ‖z‖ < 1) (hz1 : z ≠ 1) :
+-    weierstrassFactor m z = exp (-logTail m z) := by
+-  unfold weierstrassFactor
++    weierstrassFactor_pnt m z = exp (-logTail m z) := by
++  unfold weierstrassFactor_pnt
+   have hz_ne_1 : 1 - z ≠ 0 := sub_ne_zero.mpr hz1.symm
+   rw [← exp_log hz_ne_1, ← Complex.exp_add]
+   have hsum : log (1 - z) + partialLogSum m z = -logTail m z := by
+@@ -209,7 +209,7 @@ lemma weierstrassFactor_eq_exp_neg_tail (m : ℕ) {z : ℂ} (hz : ‖z‖ < 1) (
+ 
+ /-- For `‖z‖ ≤ 1 / 2`, `‖E_m(z) - 1‖ ≤ 4‖z‖^(m+1)`. -/
+ theorem weierstrassFactor_sub_one_pow_bound {m : ℕ} {z : ℂ} (hz : ‖z‖ ≤ 1 / 2) :
+-    ‖weierstrassFactor m z - 1‖ ≤ 4 * ‖z‖ ^ (m + 1) := by
++    ‖weierstrassFactor_pnt m z - 1‖ ≤ 4 * ‖z‖ ^ (m + 1) := by
+   by_cases hm : m = 0
+   · subst hm
+     have hmain : ‖(1 - z) - 1‖ ≤ 4 * ‖z‖ ^ 1 := by
+@@ -219,11 +219,11 @@ theorem weierstrassFactor_sub_one_pow_bound {m : ℕ} {z : ℂ} (hz : ‖z‖ 
+         _ = ‖z‖ := norm_neg z
+         _ = ‖z‖ ^ 1 := by simp
+         _ ≤ 4 * ‖z‖ ^ 1 := by nlinarith [pow_nonneg (norm_nonneg z) 1]
+-    simpa [weierstrassFactor] using hmain
++    simpa [weierstrassFactor_pnt] using hmain
+   · have hz_lt : ‖z‖ < 1 := lt_of_le_of_lt hz (by norm_num)
+     by_cases hz1 : z = 1
+     · exfalso; rw [hz1] at hz; norm_num at hz
+-    have h_eq : weierstrassFactor m z = exp (-logTail m z) :=
++    have h_eq : weierstrassFactor_pnt m z = exp (-logTail m z) :=
+       weierstrassFactor_eq_exp_neg_tail m hz_lt hz1
+     rw [h_eq]
+     have h_tail_bound := norm_logTail_le_two_mul_norm_pow hz_lt hz m
+@@ -253,26 +253,26 @@ theorem weierstrassFactor_sub_one_pow_bound {m : ℕ} {z : ℂ} (hz : ‖z‖ 
+       _ = 4 * ‖z‖ ^ (m + 1) := by ring
+ 
+ /-!
+-## Lower bounds on `Real.log ‖weierstrassFactor m z‖`
++## Lower bounds on `Real.log ‖weierstrassFactor_pnt m z‖`
+ 
+ Auxiliary inequalities for minimum-modulus / Cartan-type arguments in Hadamard factorization.
+ -/
+ 
+ lemma log_norm_weierstrassFactor_ge_log_norm_one_sub_sub (m : ℕ) (z : ℂ) :
+-    Real.log ‖1 - z‖ - ‖partialLogSum m z‖ ≤ Real.log ‖weierstrassFactor m z‖ := by
++    Real.log ‖1 - z‖ - ‖partialLogSum m z‖ ≤ Real.log ‖weierstrassFactor_pnt m z‖ := by
+   by_cases hz1 : z = (1 : ℂ)
+   · subst hz1
+-    simp [weierstrassFactor]
++    simp [weierstrassFactor_pnt]
+   set S : ℂ := partialLogSum m z
+-  have hS : weierstrassFactor m z = (1 - z) * Complex.exp S := by
+-    simp [weierstrassFactor, S]
++  have hS : weierstrassFactor_pnt m z = (1 - z) * Complex.exp S := by
++    simp [weierstrassFactor_pnt, S]
+   have hnorm_pos : 0 < ‖(1 : ℂ) - z‖ :=
+     norm_pos_iff.mpr (sub_ne_zero.mpr (Ne.symm hz1))
+   have hlog :
+-      Real.log ‖weierstrassFactor m z‖ = Real.log ‖1 - z‖ + S.re := by
++      Real.log ‖weierstrassFactor_pnt m z‖ = Real.log ‖1 - z‖ + S.re := by
+     have hne : ‖(1 : ℂ) - z‖ ≠ 0 := ne_of_gt hnorm_pos
+     calc
+-      Real.log ‖weierstrassFactor m z‖
++      Real.log ‖weierstrassFactor_pnt m z‖
+           = Real.log (‖(1 : ℂ) - z‖ * ‖Complex.exp S‖) := by
+               simp [hS]
+       _ = Real.log ‖(1 : ℂ) - z‖ + Real.log ‖Complex.exp S‖ := by
+@@ -281,22 +281,22 @@ lemma log_norm_weierstrassFactor_ge_log_norm_one_sub_sub (m : ℕ) (z : ℂ) :
+             simp [Complex.norm_exp, Real.log_exp]
+       _ = Real.log ‖1 - z‖ + S.re := by simp [sub_eq_add_neg, add_comm]
+   have hre : S.re ≥ -‖S‖ := Complex.neg_norm_le_re S
+-  have : Real.log ‖weierstrassFactor m z‖ ≥ Real.log ‖1 - z‖ - ‖S‖ := by
++  have : Real.log ‖weierstrassFactor_pnt m z‖ ≥ Real.log ‖1 - z‖ - ‖S‖ := by
+     linarith [hlog, hre]
+   simpa [S] using this
+ 
+ lemma log_norm_weierstrassFactor_ge_neg_two_pow {m : ℕ} {z : ℂ} (hz : ‖z‖ ≤ (1 / 2 : ℝ)) :
+-    (-2 : ℝ) * ‖z‖ ^ (m + 1) ≤ Real.log ‖weierstrassFactor m z‖ := by
++    (-2 : ℝ) * ‖z‖ ^ (m + 1) ≤ Real.log ‖weierstrassFactor_pnt m z‖ := by
+   have hz_lt : ‖z‖ < (1 : ℝ) := lt_of_le_of_lt hz (by norm_num)
+   have hz1 : z ≠ (1 : ℂ) := by
+     intro h
+     have : (1 : ℝ) ≤ (1 / 2 : ℝ) := by
+       simpa [h] using hz
+     norm_num at this
+-  have hEq : weierstrassFactor m z = Complex.exp (-logTail m z) :=
++  have hEq : weierstrassFactor_pnt m z = Complex.exp (-logTail m z) :=
+     weierstrassFactor_eq_exp_neg_tail m hz_lt hz1
+   have hlog :
+-      Real.log ‖weierstrassFactor m z‖ = (-logTail m z).re := by
++      Real.log ‖weierstrassFactor_pnt m z‖ = (-logTail m z).re := by
+     simp [hEq, Complex.norm_exp, Real.log_exp]
+   have hre : (-logTail m z).re ≥ -‖logTail m z‖ := by
+     simpa [norm_neg] using Complex.neg_norm_le_re (-logTail m z)
+@@ -310,13 +310,13 @@ lemma log_norm_weierstrassFactor_ge_neg_two_pow {m : ℕ} {z : ℂ} (hz : ‖z
+ 
+ lemma log_norm_weierstrassFactor_ge_log_norm_one_sub_nat_mul_max_one_norm_pow
+     (m : ℕ) (z : ℂ) :
+-    Real.log ‖1 - z‖ - (m : ℝ) * max 1 (‖z‖ ^ m) ≤ Real.log ‖weierstrassFactor m z‖ := by
++    Real.log ‖1 - z‖ - (m : ℝ) * max 1 (‖z‖ ^ m) ≤ Real.log ‖weierstrassFactor_pnt m z‖ := by
+   calc
+     Real.log ‖1 - z‖ - (m : ℝ) * max 1 (‖z‖ ^ m)
+         ≤ Real.log ‖1 - z‖ - ‖partialLogSum m z‖ := by
+           gcongr
+           exact norm_partialLogSum_le_nat_mul_max_one_norm_pow m z
+-    _ ≤ Real.log ‖weierstrassFactor m z‖ :=
++    _ ≤ Real.log ‖weierstrassFactor_pnt m z‖ :=
+       log_norm_weierstrassFactor_ge_log_norm_one_sub_sub m z
+ 
+ /-! ## Locally uniform convergence of products of scaled factors -/
+@@ -356,13 +356,13 @@ private lemma summable_scaled_bound_of_summable_inv_pow {m : ℕ} {a : ℕ → 
+     h_sum.mul_left (4 * R ^ (m + 1))
+ 
+ lemma continuousOn_weierstrassFactor_div (m : ℕ) (a : ℂ) (s : Set ℂ) :
+-    ContinuousOn (fun z : ℂ ↦ weierstrassFactor m (z / a)) s := by
+-  simpa using! (differentiable_weierstrassFactor m).continuous.continuousOn.comp
++    ContinuousOn (fun z : ℂ ↦ weierstrassFactor_pnt m (z / a)) s := by
++  simpa using! (differentiable_weierstrassFactor_pnt m).continuous.continuousOn.comp
+     (continuous_id.div_const a).continuousOn (mapsTo_univ (fun z : ℂ ↦ z / a) s)
+ 
+ lemma norm_weierstrassFactor_div_sub_one_le_pow_div (m : ℕ) {a z : ℂ}
+     (hza : ‖z‖ ≤ ‖a‖ / 2) :
+-    ‖weierstrassFactor m (z / a) - 1‖ ≤ 4 * ‖z‖ ^ (m + 1) / ‖a‖ ^ (m + 1) := by
++    ‖weierstrassFactor_pnt m (z / a) - 1‖ ≤ 4 * ‖z‖ ^ (m + 1) / ‖a‖ ^ (m + 1) := by
+   by_cases ha : a = 0
+   · have hz : z = 0 := by
+       apply norm_eq_zero.mp
+@@ -376,13 +376,13 @@ lemma norm_weierstrassFactor_div_sub_one_le_pow_div (m : ℕ) {a z : ℂ}
+       simpa [div_eq_mul_inv, mul_comm, mul_left_comm, mul_assoc] using hza
+     have hbase := weierstrassFactor_sub_one_pow_bound (m := m) (z := z / a) hza'
+     calc
+-      ‖weierstrassFactor m (z / a) - 1‖ ≤ ‖z‖ ^ (m + 1) / ‖a‖ ^ (m + 1) * 4 := by
++      ‖weierstrassFactor_pnt m (z / a) - 1‖ ≤ ‖z‖ ^ (m + 1) / ‖a‖ ^ (m + 1) * 4 := by
+         simpa [Complex.norm_div, div_pow, mul_comm, mul_left_comm, mul_assoc] using hbase
+       _ = 4 * ‖z‖ ^ (m + 1) / ‖a‖ ^ (m + 1) := by ring
+ 
+ lemma summable_norm_weierstrassFactor_div_sub_one_of_summable_inv_pow {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0) (z : ℂ) :
+-    Summable (fun n : ℕ ↦ ‖weierstrassFactor m (z / a n) - 1‖) := by
++    Summable (fun n : ℕ ↦ ‖weierstrassFactor_pnt m (z / a n) - 1‖) := by
+   refine Summable.of_norm_bounded_eventually_nat
+     (summable_scaled_bound_of_summable_inv_pow h_sum ‖z‖ (norm_nonneg z)) ?_
+   filter_upwards
+@@ -395,12 +395,12 @@ lemma hasProdUniformlyOn_weierstrassFactor_div_of_bound {K : Set ℂ} (hK : IsCo
+     {m : ℕ → ℕ} {a : ℕ → ℂ} {R : ℝ}
+     (hR : ∀ z ∈ K, ‖z‖ ≤ R) (hsmall : ∀ᶠ n in Filter.atTop, R ≤ ‖a n‖ / 2)
+     (hsumm : Summable (fun n : ℕ ↦ 4 * R ^ (m n + 1) / ‖a n‖ ^ (m n + 1))) :
+-    HasProdUniformlyOn (fun n z ↦ weierstrassFactor (m n) (z / a n))
+-      (fun z ↦ ∏' n, weierstrassFactor (m n) (z / a n)) K := by
++    HasProdUniformlyOn (fun n z ↦ weierstrassFactor_pnt (m n) (z / a n))
++      (fun z ↦ ∏' n, weierstrassFactor_pnt (m n) (z / a n)) K := by
+   have hbound :
+       ∀ᶠ n in Filter.atTop,
+         ∀ z ∈ K,
+-          ‖weierstrassFactor (m n) (z / a n) - 1‖ ≤ 4 * R ^ (m n + 1) / ‖a n‖ ^ (m n + 1) := by
++          ‖weierstrassFactor_pnt (m n) (z / a n) - 1‖ ≤ 4 * R ^ (m n + 1) / ‖a n‖ ^ (m n + 1) := by
+     filter_upwards [hsmall] with n hn z hz
+     refine (norm_weierstrassFactor_div_sub_one_le_pow_div (m := m n) ?_).trans ?_
+     · exact (hR z hz).trans hn
+@@ -409,18 +409,18 @@ lemma hasProdUniformlyOn_weierstrassFactor_div_of_bound {K : Set ℂ} (hK : IsCo
+       refine div_le_div_of_nonneg_right ?_ (pow_nonneg (norm_nonneg (a n)) _)
+       exact mul_le_mul_of_nonneg_left hpow (by positivity)
+   have hcts :
+-      ∀ n, ContinuousOn (fun z ↦ weierstrassFactor (m n) (z / a n) - 1) K := by
++      ∀ n, ContinuousOn (fun z ↦ weierstrassFactor_pnt (m n) (z / a n) - 1) K := by
+     intro n
+     exact (continuousOn_weierstrassFactor_div (m n) (a n) K).fun_sub continuousOn_const
+   simpa using hsumm.hasProdUniformlyOn_nat_one_add (K := K)
+-    (f := fun n z ↦ weierstrassFactor (m n) (z / a n) - 1) hK hbound hcts
++    (f := fun n z ↦ weierstrassFactor_pnt (m n) (z / a n) - 1) hK hbound hcts
+ 
+-lemma hasProdLocallyUniformlyOn_weierstrassFactor_div {s : Set ℂ} (hs : IsOpen s)
++lemma hasProdLocallyUniformlyOn_weierstrassFactor_div_pnt {s : Set ℂ} (hs : IsOpen s)
+     {m : ℕ → ℕ} {a : ℕ → ℂ}
+     (hsmall : ∀ R ≥ 0, ∀ᶠ n in Filter.atTop, R ≤ ‖a n‖ / 2)
+     (hsumm : ∀ R ≥ 0, Summable (fun n : ℕ ↦ 4 * R ^ (m n + 1) / ‖a n‖ ^ (m n + 1))) :
+-    HasProdLocallyUniformlyOn (fun n z ↦ weierstrassFactor (m n) (z / a n))
+-      (fun z ↦ ∏' n, weierstrassFactor (m n) (z / a n)) s := by
++    HasProdLocallyUniformlyOn (fun n z ↦ weierstrassFactor_pnt (m n) (z / a n))
++      (fun z ↦ ∏' n, weierstrassFactor_pnt (m n) (z / a n)) s := by
+   apply hasProdLocallyUniformlyOn_of_forall_compact hs
+   intro K hKs hK
+   obtain ⟨R, hR⟩ : ∃ R, ∀ z ∈ K, ‖z‖ ≤ R := by
+@@ -438,10 +438,10 @@ lemma hasProdLocallyUniformlyOn_weierstrassFactor_div {s : Set ℂ} (hs : IsOpen
+ 
+ lemma hasProdLocallyUniformlyOn_weierstrassFactor_div_of_summable_inv_pow {m : ℕ} {a : ℕ → ℂ}
+     (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1))) (h_nonzero : ∀ n, a n ≠ 0) :
+-    HasProdLocallyUniformlyOn (fun n z ↦ weierstrassFactor m (z / a n))
+-      (fun z ↦ ∏' n, weierstrassFactor m (z / a n)) Set.univ := by
++    HasProdLocallyUniformlyOn (fun n z ↦ weierstrassFactor_pnt m (z / a n))
++      (fun z ↦ ∏' n, weierstrassFactor_pnt m (z / a n)) Set.univ := by
+   simpa using
+-    hasProdLocallyUniformlyOn_weierstrassFactor_div (s := (Set.univ : Set ℂ)) isOpen_univ
++    hasProdLocallyUniformlyOn_weierstrassFactor_div_pnt (s := (Set.univ : Set ℂ)) isOpen_univ
+       (m := fun _ => m) (a := a)
+       (eventually_le_norm_div_two_of_summable_inv_pow h_sum h_nonzero)
+       (summable_scaled_bound_of_summable_inv_pow h_sum)
+@@ -450,13 +450,13 @@ lemma multipliableLocallyUniformlyOn_weierstrassFactor_div {s : Set ℂ} (hs : I
+     {m : ℕ → ℕ} {a : ℕ → ℂ}
+     (hsmall : ∀ R ≥ 0, ∀ᶠ n in Filter.atTop, R ≤ ‖a n‖ / 2)
+     (hsumm : ∀ R ≥ 0, Summable (fun n : ℕ ↦ 4 * R ^ (m n + 1) / ‖a n‖ ^ (m n + 1))) :
+-    MultipliableLocallyUniformlyOn (fun n z ↦ weierstrassFactor (m n) (z / a n)) s :=
+-  ⟨_, hasProdLocallyUniformlyOn_weierstrassFactor_div hs hsmall hsumm⟩
++    MultipliableLocallyUniformlyOn (fun n z ↦ weierstrassFactor_pnt (m n) (z / a n)) s :=
++  ⟨_, hasProdLocallyUniformlyOn_weierstrassFactor_div_pnt hs hsmall hsumm⟩
+ 
+ lemma multipliableLocallyUniformlyOn_weierstrassFactor_div_of_summable_inv_pow {m : ℕ}
+     {a : ℕ → ℂ} (h_sum : Summable (fun n : ℕ => ‖a n‖⁻¹ ^ (m + 1)))
+     (h_nonzero : ∀ n, a n ≠ 0) :
+-    MultipliableLocallyUniformlyOn (fun n z ↦ weierstrassFactor m (z / a n)) Set.univ :=
++    MultipliableLocallyUniformlyOn (fun n z ↦ weierstrassFactor_pnt m (z / a n)) Set.univ :=
+   ⟨_, hasProdLocallyUniformlyOn_weierstrassFactor_div_of_summable_inv_pow h_sum h_nonzero⟩
+ 
+ end Complex
+diff --git a/PrimeNumberTheoremAnd/Mathlib/Analysis/SpecialFunctions/Pow/Deriv.lean b/PrimeNumberTheoremAnd/Mathlib/Analysis/SpecialFunctions/Pow/Deriv.lean
+index d2447c0..6a7e7c5 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/Analysis/SpecialFunctions/Pow/Deriv.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/Analysis/SpecialFunctions/Pow/Deriv.lean
+@@ -15,13 +15,13 @@ namespace Complex
+ theorem continuousOn_ofReal_cpow {r : ℂ} {a b : ℝ} (ha : 0 < a) :
+     ContinuousOn (fun u : ℝ => (u : ℂ) ^ r) (Set.Icc a b) :=
+   (continuous_ofReal.continuousOn.cpow continuousOn_const
+-    (fun _ hu => (ofReal_mem_slitPlane).2 (lt_of_lt_of_le ha hu.1))).mono Set.Subset.rfl
++    (fun x (hu : x ∈ Set.Icc a b) => (ofReal_mem_slitPlane).2 (lt_of_lt_of_le ha hu.1))).mono Set.Subset.rfl
+ 
+ theorem deriv_ofReal_cpow_neg (s : ℂ) {x : ℝ} (hx : 0 < x) :
+     deriv (fun (t : ℝ) => (t : ℂ) ^ (-s)) x = -s * (x : ℂ) ^ (-s - 1) := by
+   by_cases hs : s = 0
+   · simp [hs, deriv_const, cpow_zero, sub_eq_add_neg]
+-  · simpa [sub_eq_add_neg] using deriv_ofReal_cpow_const hx.ne' (neg_ne_zero.mpr hs)
++  · simpa [sub_eq_add_neg] using deriv_ofReal_cpow_const (-s) hx.ne'
+ 
+ theorem continuousOn_deriv_ofReal_cpow_neg (s : ℂ) {a b : ℝ} (ha : 0 < a) :
+     ContinuousOn (deriv (fun (t : ℝ) => (t : ℂ) ^ (-s))) (Set.Icc a b) :=
+diff --git a/PrimeNumberTheoremAnd/Mathlib/NumberTheory/AbelSummation.lean b/PrimeNumberTheoremAnd/Mathlib/NumberTheory/AbelSummation.lean
+index 9dbbe54..38d562c 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/NumberTheory/AbelSummation.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/NumberTheory/AbelSummation.lean
+@@ -44,7 +44,7 @@ theorem _root_.Finset.sum_Icc_one_eq_sum_range {N : ℕ} (f : ℕ → 𝕜) :
+     rfl
+ 
+ /-- If `f 0 = 0`, the term at `0` in `Icc 0 N` is redundant. -/
+-theorem _root_.Finset.sum_Icc_zero_eq_sum_Icc_one {N : ℕ} {f : ℕ → 𝕜} (h0 : f 0 = 0) :
++theorem _root_.Finset.sum_Icc_zero_eq_sum_Icc_one_pnt {N : ℕ} {f : ℕ → 𝕜} (h0 : f 0 = 0) :
+     ∑ k ∈ Icc 0 N, f k = ∑ k ∈ Icc 1 N, f k := by
+   have hdecomp : insert 0 (Icc 1 N) = Icc 0 N := by
+     simpa [Nat.succ_eq_add_one] using
+@@ -60,7 +60,7 @@ theorem _root_.Finset.sum_Icc_zero_eq_sum_Icc_one {N : ℕ} {f : ℕ → 𝕜} (
+ /-- If `f 0 = 0`, summing over `Icc 0 m` equals summing `f (n + 1)` over `range m`. -/
+ theorem _root_.Finset.sum_Icc_zero_eq_sum_range_succ {m : ℕ} {f : ℕ → 𝕜} (h0 : f 0 = 0) :
+     ∑ k ∈ Icc 0 m, f k = ∑ n ∈ range m, f (n + 1) := by
+-  rw [sum_Icc_zero_eq_sum_Icc_one h0, sum_Icc_one_eq_sum_range]
++  rw [sum_Icc_zero_eq_sum_Icc_one_pnt h0, sum_Icc_one_eq_sum_range]
+ 
+ /-- Floor-summation reindexing for sequences with `c 0 = 0`. -/
+ theorem _root_.sum_Icc_zero_floor_eq_sum_range {c : ℕ → 𝕜} (hc0 : c 0 = 0) (t : ℝ) :
+diff --git a/PrimeNumberTheoremAnd/Mathlib/NumberTheory/LSeries/RiemannZetaHadamard.lean b/PrimeNumberTheoremAnd/Mathlib/NumberTheory/LSeries/RiemannZetaHadamard.lean
+index fc69331..876f10a 100644
+--- a/PrimeNumberTheoremAnd/Mathlib/NumberTheory/LSeries/RiemannZetaHadamard.lean
++++ b/PrimeNumberTheoremAnd/Mathlib/NumberTheory/LSeries/RiemannZetaHadamard.lean
+@@ -384,7 +384,7 @@ theorem riemannXi_hadamard_factorization_reindex
+     {ι : Type*} (e : ι ≃ Complex.Hadamard.divisorZeroIndex₀ riemannXi (Set.univ : Set ℂ)) :
+     ∃ (P : Polynomial ℂ), P.degree ≤ 1 ∧ ∀ z : ℂ, riemannXi z =
+         Complex.exp (Polynomial.eval z P) * z ^ (analyticOrderNatAt riemannXi 0) *
+-      (∏' i : ι, Complex.weierstrassFactor 1
++      (∏' i : ι, Complex.weierstrassFactor_pnt 1
+         (z / Complex.Hadamard.divisorZeroIndex₀_val (e i))) := by
+   simpa using
+     (Complex.Hadamard.hadamard_factorization_of_order_reindex
+@@ -397,7 +397,7 @@ theorem riemannXi_hadamard_factorization_reindex_no_monomial
+     {ι : Type*} (e : ι ≃ Complex.Hadamard.divisorZeroIndex₀ riemannXi (Set.univ : Set ℂ)) :
+     ∃ (P : Polynomial ℂ), P.degree ≤ 1 ∧ ∀ z : ℂ, riemannXi z =
+         Complex.exp (Polynomial.eval z P) *
+-      (∏' i : ι, Complex.weierstrassFactor 1
++      (∏' i : ι, Complex.weierstrassFactor_pnt 1
+         (z / Complex.Hadamard.divisorZeroIndex₀_val (e i))) := by
+   rcases riemannXi_hadamard_factorization_reindex e with ⟨P, hdeg, hfac⟩
+   refine ⟨P, hdeg, ?_⟩
+@@ -457,7 +457,7 @@ theorem completedRiemannZeta₀_hadamard_factorization_reindex
+     (e : ι ≃ Complex.Hadamard.divisorZeroIndex₀ completedRiemannZeta₀ (Set.univ : Set ℂ)) :
+     ∃ (P : Polynomial ℂ), P.degree ≤ 1 ∧ ∀ z : ℂ, completedRiemannZeta₀ z =
+         Complex.exp (Polynomial.eval z P) * z ^ (analyticOrderNatAt completedRiemannZeta₀ 0) *
+-      (∏' i : ι, Complex.weierstrassFactor 1
++      (∏' i : ι, Complex.weierstrassFactor_pnt 1
+         (z / Complex.Hadamard.divisorZeroIndex₀_val (e i))) := by
+   simpa using
+     (Complex.Hadamard.hadamard_factorization_of_order_reindex
+@@ -471,7 +471,7 @@ theorem completedRiemannZeta₀_hadamard_factorization_reindex_no_monomial
+     (e : ι ≃ Complex.Hadamard.divisorZeroIndex₀ completedRiemannZeta₀ (Set.univ : Set ℂ)) :
+     ∃ (P : Polynomial ℂ), P.degree ≤ 1 ∧ ∀ z : ℂ, completedRiemannZeta₀ z =
+         Complex.exp (Polynomial.eval z P) *
+-      (∏' i : ι, Complex.weierstrassFactor 1
++      (∏' i : ι, Complex.weierstrassFactor_pnt 1
+         (z / Complex.Hadamard.divisorZeroIndex₀_val (e i))) := by
+   rcases completedRiemannZeta₀_hadamard_factorization_reindex e with ⟨P, hdeg, hfac⟩
+   refine ⟨P, hdeg, ?_⟩
+diff --git a/lake-manifest.json b/lake-manifest.json
+index 27c0b8d..b70d24c 100644
+--- a/lake-manifest.json
++++ b/lake-manifest.json
+@@ -1,16 +1,28 @@
+ {
+  "version": "1.3.0",
+- "packagesDir": ".lake/packages",
++ "packagesDir": "../rh-community/.lake/packages",
+  "packages": [
++  {
++   "url": "https://github.com/mathlib-initiative/literature-links",
++   "type": "git",
++   "subDir": null,
++   "scope": "",
++   "rev": "330833d6e53fcc9a67e69549fce9b9db908deaf6",
++   "name": "\u00abliterature-links\u00bb",
++   "manifestFile": "lake-manifest.json",
++   "inputRev": "330833d6e53fcc9a67e69549fce9b9db908deaf6",
++   "inherited": false,
++   "configFile": "lakefile.toml"
++  },
+   {
+    "url": "https://github.com/leanprover-community/mathlib4",
+    "type": "git",
+    "subDir": null,
+    "scope": "",
+-   "rev": "56a005855ea17e0b0958f73ec801ae140b0a1679",
++   "rev": "31ce06eaadf4a200c0e1407c5f10953cf606b8f8",
+    "name": "mathlib",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "56a005855ea17e0b0958f73ec801ae140b0a1679",
++   "inputRev": "31ce06eaadf4a200c0e1407c5f10953cf606b8f8",
+    "inherited": false,
+    "configFile": "lakefile.lean"
+   },
+@@ -19,7 +31,7 @@
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "dfa4f38190d07c37e315953e08b90fe2d95b3c24",
++   "rev": "0d8633efc105d6b15b59a8103614ae0291ee8827",
+    "name": "plausible",
+    "manifestFile": "lake-manifest.json",
+    "inputRev": "main",
+@@ -31,7 +43,7 @@
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "d6b4c7be5be75ec4917c873ac50c756dc1436372",
++   "rev": "146200e1ecbf7397e361475b5c0905adc5fe0670",
+    "name": "LeanSearchClient",
+    "manifestFile": "lake-manifest.json",
+    "inputRev": "main",
+@@ -43,7 +55,7 @@
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "a41f0e9a4dea23188ea9cc1c41ac9f8bbafe0b93",
++   "rev": "cf947504529b8e2ee114e852133d13e4ac923e9b",
+    "name": "importGraph",
+    "manifestFile": "lake-manifest.json",
+    "inputRev": "main",
+@@ -55,7 +67,7 @@
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "df72b022e558978a1c50264cfc4d7fec86fa8e04",
++   "rev": "197b8bdfd8bbfea6dff6ac04170a710b231c3aaa",
+    "name": "proofwidgets",
+    "manifestFile": "lake-manifest.json",
+    "inputRev": "main",
+@@ -67,7 +79,7 @@
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "4a174c490d8707121c4a9290800489f105d85e07",
++   "rev": "637fdbb8689a3387a82568b07355231f892144d7",
+    "name": "aesop",
+    "manifestFile": "lake-manifest.json",
+    "inputRev": "master",
+@@ -79,7 +91,7 @@
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "dce0ad79c486cb1fb504af04f953c3466b0c6db8",
++   "rev": "ad0c9f87cfe7b41b93446472004724a1646a22f4",
+    "name": "Qq",
+    "manifestFile": "lake-manifest.json",
+    "inputRev": "master",
+@@ -91,7 +103,7 @@
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover-community",
+-   "rev": "66e469188fe07963e5cf666c7d4433f45b8131c5",
++   "rev": "87486d547af639cb39c01f0d2f8025aa47d7dde1",
+    "name": "batteries",
+    "manifestFile": "lake-manifest.json",
+    "inputRev": "main",
+@@ -103,10 +115,10 @@
+    "type": "git",
+    "subDir": null,
+    "scope": "leanprover",
+-   "rev": "c24fe6078c630e89b489bffe59b3e20ac30d12c8",
++   "rev": "c830de39b67d5d447d854a4e390fff9bb0a9c897",
+    "name": "Cli",
+    "manifestFile": "lake-manifest.json",
+-   "inputRev": "v4.35.0",
++   "inputRev": "v4.37.0-rc1",
+    "inherited": true,
+    "configFile": "lakefile.toml"
+   }
+@@ -114,4 +126,4 @@
+  "name": "SchoenfeldRH",
+  "lakeDir": ".lake",
+  "fixedToolchain": false
+-}
++}
+\ No newline at end of file
+diff --git a/lakefile.toml b/lakefile.toml
+index a7dfe4b..96bd09f 100644
+--- a/lakefile.toml
++++ b/lakefile.toml
+@@ -1,10 +1,11 @@
+ name = "SchoenfeldRH"
+ defaultTargets = ["SchoenfeldRH"]
++packagesDir = "../rh-community/.lake/packages"
+ 
+ [[require]]
+ name = "mathlib"
+ git = "https://github.com/leanprover-community/mathlib4"
+-rev = "56a005855ea17e0b0958f73ec801ae140b0a1679"
++rev = "31ce06eaadf4a200c0e1407c5f10953cf606b8f8"
+ 
+ [[lean_lib]]
+ name = "SchoenfeldRH"
+diff --git a/lean-toolchain b/lean-toolchain
+index a6aff06..0e037f5 100644
+--- a/lean-toolchain
++++ b/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:v4.35.0
++leanprover/lean4:v4.37.0-rc1
