@@ -11,6 +11,7 @@ const PHOTON_FACTOR_SCALED: u128 = 444_444_444;
 const MIN_GAP_NS: u64 = 10_000_000_000;
 const WINDOW_NS: u64 = 60_000_000_000;
 const MAX_PER_WINDOW: u32 = 6;
+const MIN_ROTATION_NS: u64 = 3_600_000_000_000;
 
 #[near(serializers = [borsh])]
 #[derive(BorshStorageKey)]
@@ -103,10 +104,29 @@ pub struct JobProof {
     pub creator: AccountId,
 }
 
+/// State of registry.0xrayai.near before the proofs map. Field order is the
+/// deployed layout. `migrate` reads this once and appends an empty proofs map.
+#[near(serializers = [borsh])]
+struct RegistryBeforeProofs {
+    writer: AccountId,
+    rotator: AccountId,
+    pending_writer: Option<AccountId>,
+    pending_at: u64,
+    latest_container_hash: String,
+    count: u64,
+    ids: Vec<String>,
+    containers: LookupMap<String, TemporalContainer>,
+    jobs: LookupMap<String, JobProof>,
+    rates: LookupMap<String, (u64, u32, u64)>,
+}
+
 #[near(contract_state)]
 #[derive(PanicOnDefault)]
 pub struct TemporalContainerRegistry {
     writer: AccountId,
+    rotator: AccountId,
+    pending_writer: Option<AccountId>,
+    pending_at: u64,
     latest_container_hash: String,
     count: u64,
     ids: Vec<String>,
@@ -119,15 +139,43 @@ pub struct TemporalContainerRegistry {
 #[near]
 impl TemporalContainerRegistry {
     #[init]
-    pub fn new(writer: AccountId) -> Self {
+    pub fn new(writer: AccountId, rotator: AccountId) -> Self {
+        require!(writer != rotator, "rotator is the writer");
         Self {
             writer,
+            rotator,
+            pending_writer: None,
+            pending_at: 0,
             latest_container_hash: zero_hash(),
             count: 0,
             ids: Vec::new(),
             containers: LookupMap::new(Prefix::Containers),
             jobs: LookupMap::new(Prefix::Jobs),
             rates: LookupMap::new(Prefix::Rates),
+            proofs: LookupMap::new(Prefix::Proofs),
+        }
+    }
+
+    /// One-shot load of the deployed rotation registry. The contract account calls this.
+    #[private]
+    #[init(ignore_state)]
+    pub fn migrate() -> Self {
+        let old: RegistryBeforeProofs = env::state_read().unwrap_or_else(|| env::panic_str("old state"));
+        Self::from_deployed(old)
+    }
+
+    fn from_deployed(old: RegistryBeforeProofs) -> Self {
+        Self {
+            writer: old.writer,
+            rotator: old.rotator,
+            pending_writer: old.pending_writer,
+            pending_at: old.pending_at,
+            latest_container_hash: old.latest_container_hash,
+            count: old.count,
+            ids: old.ids,
+            containers: old.containers,
+            jobs: old.jobs,
+            rates: old.rates,
             proofs: LookupMap::new(Prefix::Proofs),
         }
     }
@@ -197,6 +245,47 @@ impl TemporalContainerRegistry {
         let _ = stored;
         let proof = self.jobs.get(&job_key(&mailbox, job_id)).cloned();
         require!(proof.is_some(), "job proof missing");
+        self.latest_container_hash.clone()
+    }
+
+    pub fn store_for_job_v2(
+        &mut self,
+        mailbox: AccountId,
+        job_id: u64,
+        result: String,
+        proposal: String,
+        container_id: String,
+        timestamp: u64,
+        proposal_hash: String,
+        solar_snapshot: SolarSnapshot,
+        resonance_profile: ResonanceProfile,
+        moral_overlay: MoralOverlay,
+        hammer_reason: String,
+        container_hash: String,
+        source: String,
+        proof: SolarProofV2,
+    ) -> String {
+        require!(result.len() <= 280 && !result.is_empty(), "bad result");
+        require!(hex_hash(proposal.as_bytes()) == normalize_hash(&proposal_hash), "proposal hash does not match");
+        let verdict = resonance_profile.verdict.clone();
+        let bare = container_hash.trim_start_matches("0x");
+        let expected_result = format!("{proposal}\n\nDynamo {verdict}. Citation {bare}.");
+        require!(result == expected_result, "result is not the judged proposal");
+        let stored = self.store(
+            Some((mailbox.clone(), job_id, result)),
+            Some(proof),
+            container_id,
+            timestamp,
+            proposal_hash,
+            solar_snapshot,
+            resonance_profile,
+            moral_overlay,
+            hammer_reason,
+            container_hash,
+            source,
+        );
+        let _ = stored;
+        require!(self.jobs.get(&job_key(&mailbox, job_id)).is_some(), "job proof missing");
         self.latest_container_hash.clone()
     }
 
@@ -271,6 +360,41 @@ impl TemporalContainerRegistry {
 
     pub fn get_job_proof(&self, mailbox: AccountId, job_id: u64) -> Option<JobProof> {
         self.jobs.get(&job_key(&mailbox, job_id)).cloned()
+    }
+
+    pub fn get_writer(&self) -> AccountId {
+        self.writer.clone()
+    }
+
+    pub fn get_rotator(&self) -> AccountId {
+        self.rotator.clone()
+    }
+
+    pub fn get_pending_rotation(&self) -> (Option<AccountId>, u64) {
+        (self.pending_writer.clone(), self.pending_at)
+    }
+
+    /// Only the rotator can schedule. The writer cannot. Sooner than one hour panics.
+    pub fn schedule_rotation(&mut self, new_writer: AccountId, execute_at: u64) {
+        require!(env::predecessor_account_id() == self.rotator, "not the rotator");
+        require!(new_writer != self.writer, "writer is unchanged");
+        require!(new_writer != self.rotator, "rotator is the writer");
+        let earliest = env::block_timestamp().saturating_add(MIN_ROTATION_NS);
+        require!(execute_at >= earliest, "rotation is too soon");
+        self.pending_writer = Some(new_writer);
+        self.pending_at = execute_at;
+    }
+
+    /// Only the rotator can execute, and only at or after the scheduled time.
+    pub fn execute_rotation(&mut self) {
+        require!(env::predecessor_account_id() == self.rotator, "not the rotator");
+        let Some(next) = self.pending_writer.clone() else {
+            env::panic_str("no rotation");
+        };
+        require!(env::block_timestamp() >= self.pending_at, "rotation is early");
+        self.writer = next;
+        self.pending_writer = None;
+        self.pending_at = 0;
     }
 
     pub fn store_container_v2(
@@ -540,7 +664,7 @@ mod tests {
 
     fn registry() -> TemporalContainerRegistry {
         at("writer.testnet", 1_000);
-        TemporalContainerRegistry::new(id("writer.testnet"))
+        TemporalContainerRegistry::new(id("writer.testnet"), id("rotator.testnet"))
     }
 
     fn solar() -> SolarSnapshot {
@@ -740,5 +864,28 @@ mod tests {
         assert_eq!(reg.get_previous_container(container_id), EXPECTED);
         assert_eq!(reg.latest_container_hash(), hash);
         assert_eq!(reg.container_count(), 2);
+    }
+
+    #[test]
+    fn migrate_keeps_the_rotation_registry() {
+        at("writer.testnet", 1_000);
+        let old = RegistryBeforeProofs {
+            writer: id("writer.testnet"),
+            rotator: id("rotator.testnet"),
+            pending_writer: None,
+            pending_at: 0,
+            latest_container_hash: EXPECTED.into(),
+            count: 6,
+            ids: vec![EXPECTED.into()],
+            containers: LookupMap::new(Prefix::Containers),
+            jobs: LookupMap::new(Prefix::Jobs),
+            rates: LookupMap::new(Prefix::Rates),
+        };
+        let reg = TemporalContainerRegistry::from_deployed(old);
+        assert_eq!(reg.get_writer(), id("writer.testnet"));
+        assert_eq!(reg.get_rotator(), id("rotator.testnet"));
+        assert_eq!(reg.container_count(), 6);
+        assert_eq!(reg.latest_container_hash(), EXPECTED);
+        assert_eq!(reg.get_pending_rotation().1, 0);
     }
 }

@@ -5031,7 +5031,7 @@ mountDevSeedRoute(app, async (c: Context) => {
         const txHash = await writeContractTx(walletClient, {
           address: CONTRACT_ADDRESS,
           abi: prepared.abi,
-          functionName: 'storeContainer',
+          functionName: prepared.functionName,
           args: prepared.args,
           nonce: currentNonce,
         })

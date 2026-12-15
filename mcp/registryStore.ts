@@ -1,4 +1,4 @@
-import { governanceToContainer, type ContainerVortex } from './lib/temporalContainer.js'
+import { governanceToContainer, relinkSkyProof, type ContainerVortex } from './lib/temporalContainer.js'
 import { broadcastStore, receiptEnv } from './nearBroadcast.js'
 
 type Decision = Parameters<typeof governanceToContainer>[0]
@@ -47,9 +47,45 @@ export interface PreparedRegistry {
   citation: string
 }
 
+let skyReady: boolean | null = null
+
+/** True when the deployed registry exposes the v2 proof. A missing method stays on v1. */
+export async function registryHasSkyProof(env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  if (skyReady != null) return skyReady
+  const cfg = receiptEnv(env)
+  const response = await fetchImpl(cfg.rpc, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 'sky',
+      method: 'query',
+      params: {
+        request_type: 'call_function',
+        finality: 'final',
+        account_id: registryContract(env),
+        method_name: 'get_solar_proof_v2',
+        args_base64: Buffer.from(JSON.stringify({ container_id: '0x' + '11'.repeat(32) })).toString('base64'),
+      },
+    }),
+  })
+  const parsed = await response.json() as { error?: { message?: string; data?: string } }
+  const text = `${parsed.error?.message || ''} ${parsed.error?.data || ''}`.toLowerCase()
+  skyReady = !/method\s*not\s*found|methodresolveerror|unknown method/.test(text)
+  return skyReady
+}
+
+export function resetRegistrySkyProbeForTests(): void {
+  skyReady = null
+}
+
 export async function prepareRegistryStore(decision: Decision, proposal: string, env: NodeJS.ProcessEnv = process.env): Promise<PreparedRegistry> {
   const previous = await latestContainerHash(env)
-  const container = governanceToContainer(decision, proposal, 'agent', previous)
+  const drafted = governanceToContainer(decision, proposal, 'agent', previous)
+  const useSky = Boolean(drafted.solarProof) && await registryHasSkyProof(env)
+  const container = useSky
+    ? relinkSkyProof(drafted, previous)
+    : { ...drafted, solarProof: undefined }
   return { container, citation: bare(container.containerHash) }
 }
 
@@ -77,7 +113,7 @@ export async function sendRegistryStore(prepared: PreparedRegistry, input: {
     citation: prepared.citation,
   }, env, fetch, {
     contract: registryContract(env),
-    method: 'store_for_job',
+    method: container.solarProof ? 'store_for_job_v2' : 'store_for_job',
     gas: 100_000_000_000_000n,
     args: {
       mailbox: input.mailbox,
@@ -121,6 +157,17 @@ export async function sendRegistryStore(prepared: PreparedRegistry, input: {
       hammer_reason: container.hammerReason.slice(0, 280),
       container_hash: container.containerHash,
       source: container.source,
+      ...(container.solarProof ? {
+        proof: {
+          snapshot_hash: container.solarProof.snapshotHash,
+          solar_reference_tdf: container.solarProof.solarReferenceTdf.toString(),
+          spectral_index: container.solarProof.spectralIndex.toString(),
+          solar_gematria_resonance: container.solarProof.solarGematriaResonance.toString(),
+          fusion_sealed: container.solarProof.fusionSealed.toString(),
+          score_spec: container.solarProof.scoreSpec,
+          proposal_tdf: container.solarProof.proposalTdf.toString(),
+        },
+      } : {}),
     },
   })
 }

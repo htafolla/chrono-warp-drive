@@ -99,6 +99,12 @@ Each container stores the `containerHash` of the previous one via `previousConta
 The contract tracks `latestContainerHash` so new containers are automatically chained.
 This creates an immutable temporal chain: `container[0] → container[1] → ... → container[N]`.
 
+## v2 sky proof
+
+`storeContainer` stays the v1 digest. `storeContainerV2` seals the same eight words plus `snapshotHash`, `solarReferenceTdf`, `spectralIndex`, `solarGematriaResonance`, `fusionSealed`, score spec `2`, and `proposalTdf`. The live registry is not a proxy, so this bytecode is a new address. Deployed 2026-12-15 on Base 8453: registry `0x1758b2DBf3D050B76FF2B115082bfAdBCA6662d4`, Vortex token `0xEd58Df5a62d6aa24FEC26B5263546d81FE693b28`. The Dec 2 registry stays readable.
+
+The NEAR registry at `registry.0xrayai.near` is the rotation contract. `migrate` reads that state once and adds an empty proofs map. `store_for_job` stays v1. `store_for_job_v2` seals the same sky proof. A negative spectral index is not sealed; the writer keeps the v1 digest for that row.
+
 ## Migration Path
 
 - **v5.2 (Base)**: TMO fields, chain linking, source tracking, momentum-driven ambient sampling
