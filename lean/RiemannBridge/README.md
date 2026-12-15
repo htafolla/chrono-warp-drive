@@ -1,6 +1,6 @@
 # Riemann limit-frame bridge
 
-This folder holds the limit-frame bridge. The community edition was checked in Lean `v4.37.0-rc1` on 15 Dec 2026. `lake build Main` finished 30011 jobs, and `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The receipt is [`check/2026-12-15`](check/2026-12-15/RECEIPT.md). The original edition was not built. Nothing here is called by the live Dynamo service.
+This folder holds the limit-frame bridge. The community edition was checked in Lean `v4.37.0-rc1` on 15 Dec 2026. `lake build Main` finished 30011 jobs, and `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The community receipt is [`check/2026-12-15`](check/2026-12-15/RECEIPT.md). The original edition was checked from the prebuilt cache on 14 Dec 2026. That receipt is [`check/original-v4.33.1`](check/original-v4.33.1/README.md). Nothing here is called by the live Dynamo service.
 
 ## What it is
 The bridge applies known results to a generalized embedding:
@@ -103,11 +103,11 @@ The community edition was built and checked. See [`check/2026-12-15`](check/2026
 - Community repo `8d55471e`, Lean `v4.37.0-rc1`. `lake exe cache get` had already run. `lake build Main` then completed 30011 jobs at `2026-12-15T20:29:59Z`.
 - Lean exited 0 on `community/LimitFrameUnconditional.lean` at `2026-12-15T20:32:01Z`.
 - The printed theorems, including `rh`, `schoenfeld`, `schoenfeld_strict_bound_iff_riemannHypothesis`, and `log_capacity_close_unconditional`, depend only on `[propext, Classical.choice, Quot.sound]`.
-- The original edition was not built.
+- The original edition was checked from the prebuilt cache on 14 Dec 2026. See [`check/original-v4.33.1`](check/original-v4.33.1/README.md).
 
 ## Caveats (KT section 7)
 - **Not an empty-cache replay.** The community check followed `lake exe cache get`. `lake build Main` compiled the graph Lake still had to build. It is not a from-empty replay, and the cached oleans were not diffed against a second from-source build.
-- **Original edition not built.** Lean `v4.33.1` was not run on 15 Dec 2026.
+- **Original edition checked from the prebuilt cache.** On 14 Dec 2026, Lean `v4.33.1` printed the axioms for all 18 declarations. The RH submission's compiled files were restored with `lake exe cache get`, not rebuilt from source. The Schoenfeld backport was built from source (8793 jobs). No Comparator was run. Receipt: [`check/original-v4.33.1`](check/original-v4.33.1/README.md).
 - **No Comparator run:** the Comparator was not run for either RH proof or for Sutherland's Solution vs Challenge.
 - **Audit scope:** `#print axioms` reports the axiom closure of the oleans as loaded. It does not independently re-check the RH proofs. The 15 Dec 2026 output is `check/2026-12-15/axioms.txt`.
 - **"Optimal":** this refers to the Schoenfeld radius sqrt(x) log(x)^2 / (8 pi) as the error bound used. No stronger optimality is claimed.
@@ -127,7 +127,7 @@ The community edition was built and checked. See [`check/2026-12-15`](check/2026
 
 ## arch1 checklist (from KT section 10, bridge items)
 - [x] Community edition, 15 Dec 2026: `lake build Main` (30011 jobs) and `#print axioms`. Receipt: `check/2026-12-15`.
-- [ ] Original edition. It was not built. The disk for that run was 46 GB.
+- [x] Original edition, 14 Dec 2026: `#print axioms` in Lean `v4.33.1`, checked from the prebuilt cache. Schoenfeld's backport was built from source. Receipt: `check/original-v4.33.1`.
 - [ ] Review every compatibility change in both Sutherland ports, and confirm no statement changed (diff `Challenge.lean` / `Solution.lean`).
 - [ ] If feasible, replay the RH builds from source, and run the Comparator on the RH proofs and on Sutherland's Solution vs Challenge.
 - [ ] Confirm that `as-published` = 40e56bab = community `original`, and review the HEAD dfb571ff additions.

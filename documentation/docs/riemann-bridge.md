@@ -22,6 +22,16 @@ The community edition was checked in Lean `v4.37.0-rc1`.
 
 The receipt, the axiom list, and the full log are in the repository at `lean/RiemannBridge/check/2026-12-15`.
 
-The original edition, Lean `v4.33.1`, was not built. This check did not run the Comparator. `#print axioms` is the axiom closure of the oleans that were loaded. It is not a second proof of the Riemann hypothesis written out by hand.
+## Original edition, 14 Dec 2026
+
+The original edition was checked from the prebuilt cache, in Lean `v4.33.1`, on Lookout's computer between 05:47 and 06:27 CT.
+
+- Original repository `homeowmorphism/riemann-hypothesis-original` at `dfb571ff`.
+- Schoenfeld `0e52d7b1`, back-ported to `v4.33.1` and built from source (8793 jobs).
+- All 18 declarations, including `riemannHypothesis` and `schoenfeld_strict_bound_iff_riemannHypothesis`, depend only on `propext`, `Classical.choice`, and `Quot.sound`.
+
+The RH submission's compiled files were restored with `lake exe cache get`. They were not rebuilt from source. No Comparator was run. The receipt is `lean/RiemannBridge/check/original-v4.33.1`.
+
+`#print axioms` is the axiom closure of the oleans that were loaded. It is not a second proof of the Riemann hypothesis written out by hand.
 
 The live Dynamo service does not call the bridge.

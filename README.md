@@ -32,7 +32,7 @@ Dynamo produces: *"This happened at this solar moment, and here is cryptographic
 
 **Lean checker:** A parallel track in [`lean/`](lean/README.md), on Lean `v4.36.0`. It does not replace the Codex. [lean/RECONCILIATION.md](lean/RECONCILIATION.md) lists each Codex and handwritten-proof claim the checker touched, and the status of that check.
 
-**Riemann bridge:** [`lean/RiemannBridge`](lean/RiemannBridge/README.md) is a separate Lean 4 project. The community edition was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`. `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The original edition was not built. The live service does not call the bridge. The receipt is [`check/2026-12-15`](lean/RiemannBridge/check/2026-12-15/RECEIPT.md).
+**Riemann bridge:** [`lean/RiemannBridge`](lean/RiemannBridge/README.md) is a separate Lean 4 project. The community edition was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`. `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The original edition was checked from the prebuilt cache on 14 Dec 2026. The receipts are [`check/2026-12-15`](lean/RiemannBridge/check/2026-12-15/RECEIPT.md) and [`check/original-v4.33.1`](lean/RiemannBridge/check/original-v4.33.1/README.md). The live service does not call the bridge.
 
 ## Quick Start
 

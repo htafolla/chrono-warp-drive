@@ -36,7 +36,7 @@ input → TDF → cross-correlate with solar data → Kuramoto evolution → 7D 
 
 ## Lean 4
 
-The engine's arithmetic has a Lean 4 checker on `v4.36.0`. A separate Riemann limit-frame bridge was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`. The community edition's `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The original edition was not built. The live service does not call the bridge.
+The engine's arithmetic has a Lean 4 checker on `v4.36.0`. A separate Riemann limit-frame bridge was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`. The community edition's `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The original edition was checked from the prebuilt cache on 14 Dec 2026. The live service does not call the bridge.
 
 See [Riemann bridge](./riemann-bridge).
 
