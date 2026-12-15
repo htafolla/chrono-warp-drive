@@ -1,6 +1,6 @@
-# Riemann limit-frame bridge (unverified, for arch1 review)
+# Riemann limit-frame bridge
 
-This folder holds Lookout's "limit-frame bridge" from Dec 14, 2026. It was committed locally on the branch `riemann-bridge` so arch1 can verify it and take it from there. **Nothing here has been verified by arch1 yet, and none of it is deployed.**
+This folder holds the limit-frame bridge. The community edition was checked in Lean `v4.37.0-rc1` on 15 Dec 2026. `lake build Main` finished 30011 jobs, and `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The receipt is [`check/2026-12-15`](check/2026-12-15/RECEIPT.md). The original edition was not built. Nothing here is called by the live Dynamo service.
 
 ## What it is
 The bridge applies known results to a generalized embedding:
@@ -96,10 +96,20 @@ LEAN_PATH=$LP ~/.elan/toolchains/<toolchain>/bin/lean LimitFrameUnconditional.le
 ```
 Toolchains: `leanprover--lean4---v4.37.0-rc1` for A, and `leanprover--lean4---v4.33.1` for B. B took about 750 s on Lookout's box.
 
+## Check on 15 Dec 2026
+
+The community edition was built and checked. See [`check/2026-12-15`](check/2026-12-15/RECEIPT.md).
+
+- Community repo `8d55471e`, Lean `v4.37.0-rc1`. `lake exe cache get` had already run. `lake build Main` then completed 30011 jobs at `2026-12-15T20:29:59Z`.
+- Lean exited 0 on `community/LimitFrameUnconditional.lean` at `2026-12-15T20:32:01Z`.
+- The printed theorems, including `rh`, `schoenfeld`, `schoenfeld_strict_bound_iff_riemannHypothesis`, and `log_capacity_close_unconditional`, depend only on `[propext, Classical.choice, Quot.sound]`.
+- The original edition was not built.
+
 ## Caveats (KT section 7)
-- **Caches not replayed:** both RH builds use downloaded cache oleans and were never rebuilt from source. `--no-build` only confirms that Lake's traces match. Whether the cached oleans equal a from-source build is unknown.
+- **Not an empty-cache replay.** The community check followed `lake exe cache get`. `lake build Main` compiled the graph Lake still had to build. It is not a from-empty replay, and the cached oleans were not diffed against a second from-source build.
+- **Original edition not built.** Lean `v4.33.1` was not run on 15 Dec 2026.
 - **No Comparator run:** the Comparator was not run for either RH proof or for Sutherland's Solution vs Challenge.
-- **Audit scope:** `#print axioms` reports the axiom closure of the oleans as loaded. It does not independently re-check the RH proofs. Lookout reported that all 12 theorems, the 3 corollaries and `capacity` depend only on `[propext, Classical.choice, Quot.sound]`, for the oleans as loaded from cache.
+- **Audit scope:** `#print axioms` reports the axiom closure of the oleans as loaded. It does not independently re-check the RH proofs. The 15 Dec 2026 output is `check/2026-12-15/axioms.txt`.
 - **"Optimal":** this refers to the Schoenfeld radius sqrt(x) log(x)^2 / (8 pi) as the error bound used. No stronger optimality is claimed.
 
 ## Framing rules (KT section 9)
@@ -112,11 +122,12 @@ Toolchains: `leanprover--lean4---v4.37.0-rc1` for A, and `leanprover--lean4---v4
 ## Left out on purpose
 - `RiemannBridge/PrimeStructure.lean` (the CRT sketch) and the old `Schoenfeld.lean` sketch. Both target `tdfToEmbedding16`, which PR #52 deleted.
 - The RH proof repos themselves. They are cited by commit above.
-- `.lake` folders, build logs and caches.
+- The rest of the `.lake` build. The community check log is `check/2026-12-15/proof.log`. The three root oleans there are not the dependency closure.
 - The BlackHole_Seq float bug fix described in KT section 3. It is a separate change and is not part of this commit.
 
 ## arch1 checklist (from KT section 10, bridge items)
-- [ ] Build both editions and re-run `#print axioms` on all listed theorems.
+- [x] Community edition, 15 Dec 2026: `lake build Main` (30011 jobs) and `#print axioms`. Receipt: `check/2026-12-15`.
+- [ ] Original edition. It was not built. The disk for that run was 46 GB.
 - [ ] Review every compatibility change in both Sutherland ports, and confirm no statement changed (diff `Challenge.lean` / `Solution.lean`).
 - [ ] If feasible, replay the RH builds from source, and run the Comparator on the RH proofs and on Sutherland's Solution vs Challenge.
 - [ ] Confirm that `as-published` = 40e56bab = community `original`, and review the HEAD dfb571ff additions.

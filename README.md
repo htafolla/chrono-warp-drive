@@ -30,7 +30,9 @@ Dynamo produces: *"This happened at this solar moment, and here is cryptographic
 
 **Blurrn Quantum Codex:** The [versioned specifications](docs/blurrn-codex/) of the theoretical temporal physics framework that Dynamo implements — TLM, TDF, isotopic vortex mechanics, Kuramoto phase coupling, and Neural Quantum Realms.
 
-**Lean checker:** A parallel track in [`lean/`](lean/README.md). It does not replace the Codex. [lean/RECONCILIATION.md](lean/RECONCILIATION.md) lists each Codex and handwritten-proof claim the checker touched, and the status of that check.
+**Lean checker:** A parallel track in [`lean/`](lean/README.md), on Lean `v4.36.0`. It does not replace the Codex. [lean/RECONCILIATION.md](lean/RECONCILIATION.md) lists each Codex and handwritten-proof claim the checker touched, and the status of that check.
+
+**Riemann bridge:** [`lean/RiemannBridge`](lean/RiemannBridge/README.md) is a separate Lean 4 project. The community edition was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`. `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The original edition was not built. The live service does not call the bridge. The receipt is [`check/2026-12-15`](lean/RiemannBridge/check/2026-12-15/RECEIPT.md).
 
 ## Quick Start
 

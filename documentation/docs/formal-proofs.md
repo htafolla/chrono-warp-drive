@@ -8,6 +8,8 @@ Rigorous mathematical proofs of correctness, stability, boundedness, and robustn
 
 The temple ratio is written `5/3` here. This markdown file cannot import the TypeScript constants module.
 
+The Lean 4 checker for the engine is a separate track on `v4.36.0`. The Riemann limit-frame bridge was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`. See [Riemann bridge](./riemann-bridge).
+
 ---
 
 ## Definitions and Axioms

@@ -112,6 +112,10 @@ These are proved, not just observed.
 - The wave-proximity `exp(−mse)` term and the neural embedding hash. They sit on top of the pieces proved here.
 - Interval bounds between the binary64 black-hole remainder and the real value. The zero guard covers an exact zero, not a rounded near-zero.
 
+## Riemann bridge
+
+[`RiemannBridge`](RiemannBridge/README.md) is not this package and does not use Lean `v4.36.0`. It is the limit-frame bridge. The community edition was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`: `lake build Main` finished, and `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The original edition was not built. The receipt is [`RiemannBridge/check/2026-12-15`](RiemannBridge/check/2026-12-15/RECEIPT.md). The live service does not call it.
+
 ## CI
 
 `.github/workflows/ci.yml` builds this package on every push and pull request. The job is not a dependency of `deploy`. The version bump still runs only on `main`, only after the Node `build` job, and only through `bin/version-manager.mjs --from-commit`.
