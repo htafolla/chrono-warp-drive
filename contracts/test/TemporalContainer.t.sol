@@ -104,6 +104,52 @@ contract TemporalContainerTest is Test {
         assertEq(digest, 0x2c71309fa883d0992b5109be851469da5c340a2535187d099c82d37f671ee0dc);
     }
 
+    function test_V2DigestSealsTheSkyProof() public {
+        bytes32 snap = bytes32(uint256(0x22));
+        bytes32 digest = registry.computeContainerHashV2(
+            PROPOSAL_HASH,
+            TIMESTAMP,
+            resonanceProfile.fullBox7DComposite,
+            resonanceProfile.gematriaResonance,
+            moralOverlay.trinitariumMoralScore,
+            moralOverlay.trinitariumGematriaFusion,
+            bytes32(0),
+            snap,
+            5781044875275,
+            2.5e18,
+            0.79e18,
+            0.42e18,
+            2,
+            5781000000001
+        );
+        assertTrue(digest != _hash(bytes32(0)));
+        TemporalContainerRegistry.SolarProofV2 memory proof = TemporalContainerRegistry.SolarProofV2({
+            snapshotHash: snap,
+            solarReferenceTdf: 5781044875275,
+            spectralIndex: 2.5e18,
+            solarGematriaResonance: 0.79e18,
+            fusionSealed: 0.42e18,
+            scoreSpec: 2,
+            proposalTdf: 5781000000001
+        });
+        registry.storeContainerV2(
+            CONTAINER_ID,
+            TIMESTAMP,
+            PROPOSAL_HASH,
+            solarSnapshot,
+            resonanceProfile,
+            moralOverlay,
+            photonOverlay,
+            "Strong resonance with current solar conditions",
+            digest,
+            "human",
+            proof
+        );
+        assertTrue(registry.verifyContainer(CONTAINER_ID, digest));
+        assertEq(registry.getSolarProofV2(CONTAINER_ID).proposalTdf, 5781000000001);
+        assertEq(registry.getSolarProofV2(CONTAINER_ID).scoreSpec, 2);
+    }
+
     function test_StoreContainer() public {
         _storeContainer(CONTAINER_ID, "human");
         assertTrue(registry.containerExists(CONTAINER_ID));

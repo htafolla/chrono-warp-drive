@@ -18,7 +18,11 @@ enum Prefix {
     Containers,
     Jobs,
     Rates,
+    Proofs,
 }
+
+/// Short code for sun-gematria-tdf-v1. v1 containers do not carry this proof.
+const SCORE_SPEC_SUN_GEMATRIA: u16 = 2;
 
 #[near(serializers = [borsh, json])]
 #[derive(Clone)]
@@ -47,6 +51,18 @@ pub struct ResonanceProfile {
     pub structural_resonance: String,
     pub verdict: String,
     pub confidence: String,
+}
+
+#[near(serializers = [borsh, json])]
+#[derive(Clone)]
+pub struct SolarProofV2 {
+    pub snapshot_hash: String,
+    pub solar_reference_tdf: String,
+    pub spectral_index: String,
+    pub solar_gematria_resonance: String,
+    pub fusion_sealed: String,
+    pub score_spec: u16,
+    pub proposal_tdf: String,
 }
 
 #[near(serializers = [borsh, json])]
@@ -97,6 +113,7 @@ pub struct TemporalContainerRegistry {
     containers: LookupMap<String, TemporalContainer>,
     jobs: LookupMap<String, JobProof>,
     rates: LookupMap<String, (u64, u32, u64)>,
+    proofs: LookupMap<String, SolarProofV2>,
 }
 
 #[near]
@@ -111,6 +128,7 @@ impl TemporalContainerRegistry {
             containers: LookupMap::new(Prefix::Containers),
             jobs: LookupMap::new(Prefix::Jobs),
             rates: LookupMap::new(Prefix::Rates),
+            proofs: LookupMap::new(Prefix::Proofs),
         }
     }
 
@@ -127,6 +145,7 @@ impl TemporalContainerRegistry {
         source: String,
     ) -> String {
         self.store(
+            None,
             None,
             container_id,
             timestamp,
@@ -164,6 +183,7 @@ impl TemporalContainerRegistry {
         require!(result == expected_result, "result is not the judged proposal");
         let stored = self.store(
             Some((mailbox.clone(), job_id, result)),
+            None,
             container_id,
             timestamp,
             proposal_hash,
@@ -189,7 +209,28 @@ impl TemporalContainerRegistry {
     }
 
     pub fn verify_container(&self, container_id: String, expected_hash: String) -> bool {
-        self.get_container(container_id).container_hash == normalize_hash(&expected_hash)
+        let row = self.get_container(container_id.clone());
+        let expected = normalize_hash(&expected_hash);
+        if let Some(proof) = self.proofs.get(&normalize_hash(&container_id)) {
+            let photon = u256_word(PHOTON_FACTOR_SCALED.to_string());
+            let recomputed = chained_hash_v2(
+                &row.proposal_hash,
+                row.timestamp,
+                &row.resonance_profile.full_box_7d_composite,
+                &row.resonance_profile.gematria_resonance,
+                &row.moral_overlay.trinitarium_moral_score,
+                &row.moral_overlay.trinitarium_gematria_fusion,
+                &photon,
+                &row.previous_container_hash,
+                proof,
+            );
+            return recomputed == expected;
+        }
+        row.container_hash == expected
+    }
+
+    pub fn get_solar_proof_v2(&self, container_id: String) -> SolarProofV2 {
+        self.proofs.get(&normalize_hash(&container_id)).cloned().unwrap_or_else(|| env::panic_str("proof not found"))
     }
 
     pub fn container_count(&self) -> u64 {
@@ -232,9 +273,38 @@ impl TemporalContainerRegistry {
         self.jobs.get(&job_key(&mailbox, job_id)).cloned()
     }
 
+    pub fn store_container_v2(
+        &mut self,
+        container_id: String,
+        timestamp: u64,
+        proposal_hash: String,
+        solar_snapshot: SolarSnapshot,
+        resonance_profile: ResonanceProfile,
+        moral_overlay: MoralOverlay,
+        hammer_reason: String,
+        container_hash: String,
+        source: String,
+        proof: SolarProofV2,
+    ) -> String {
+        self.store(
+            None,
+            Some(proof),
+            container_id,
+            timestamp,
+            proposal_hash,
+            solar_snapshot,
+            resonance_profile,
+            moral_overlay,
+            hammer_reason,
+            container_hash,
+            source,
+        )
+    }
+
     fn store(
         &mut self,
         job: Option<(AccountId, u64, String)>,
+        proof: Option<SolarProofV2>,
         container_id: String,
         timestamp: u64,
         proposal_hash: String,
@@ -258,16 +328,29 @@ impl TemporalContainerRegistry {
         require!(container_id == expected_id, "container id does not match");
         let photon = u256_word(PHOTON_FACTOR_SCALED.to_string());
         let previous = self.containers.get(&container_id).map(|row| row.previous_container_hash.clone()).unwrap_or_else(|| self.latest_container_hash.clone());
-        let expected_hash = chained_hash(
-            &proposal_hash,
-            timestamp,
-            &resonance_profile.full_box_7d_composite,
-            &resonance_profile.gematria_resonance,
-            &moral_overlay.trinitarium_moral_score,
-            &moral_overlay.trinitarium_gematria_fusion,
-            &photon,
-            &previous,
-        );
+        let expected_hash = match &proof {
+            Some(row) => chained_hash_v2(
+                &proposal_hash,
+                timestamp,
+                &resonance_profile.full_box_7d_composite,
+                &resonance_profile.gematria_resonance,
+                &moral_overlay.trinitarium_moral_score,
+                &moral_overlay.trinitarium_gematria_fusion,
+                &photon,
+                &previous,
+                row,
+            ),
+            None => chained_hash(
+                &proposal_hash,
+                timestamp,
+                &resonance_profile.full_box_7d_composite,
+                &resonance_profile.gematria_resonance,
+                &moral_overlay.trinitarium_moral_score,
+                &moral_overlay.trinitarium_gematria_fusion,
+                &photon,
+                &previous,
+            ),
+        };
         require!(container_hash == expected_hash, "container hash does not match");
         if let Some(existing) = self.containers.get(&container_id) {
             require!(existing.resonance_profile.verdict == resonance_profile.verdict, "verdict does not match");
@@ -299,6 +382,9 @@ impl TemporalContainerRegistry {
             self.ids.push(container_id.clone());
             self.count += 1;
             self.latest_container_hash = container_hash.clone();
+            if let Some(row) = proof.clone() {
+                self.proofs.insert(container_id.clone(), row);
+            }
             env::log_str(&format!("container:stored|id={container_id}|verdict={}", resonance_profile.verdict));
         }
         if let Some((mailbox, job_id, result)) = job {
@@ -395,6 +481,38 @@ fn chained_hash(
     preimage.extend_from_slice(photon);
     preimage.extend_from_slice(&hash_word(previous));
     require!(preimage.len() == 256, "abi length");
+    hex_hash(&preimage)
+}
+
+fn chained_hash_v2(
+    proposal_hash: &str,
+    timestamp: u64,
+    resonance: &str,
+    gematria: &str,
+    moral: &str,
+    fusion: &str,
+    photon: &[u8; 32],
+    previous: &str,
+    proof: &SolarProofV2,
+) -> String {
+    require!(proof.score_spec == SCORE_SPEC_SUN_GEMATRIA, "bad score spec");
+    let mut preimage = Vec::with_capacity(480);
+    preimage.extend_from_slice(&hash_word(proposal_hash));
+    preimage.extend_from_slice(&u256_word(timestamp.to_string()));
+    preimage.extend_from_slice(&u256_word(resonance.to_string()));
+    preimage.extend_from_slice(&u256_word(gematria.to_string()));
+    preimage.extend_from_slice(&u256_word(moral.to_string()));
+    preimage.extend_from_slice(&u256_word(fusion.to_string()));
+    preimage.extend_from_slice(photon);
+    preimage.extend_from_slice(&hash_word(previous));
+    preimage.extend_from_slice(&hash_word(&proof.snapshot_hash));
+    preimage.extend_from_slice(&u256_word(proof.solar_reference_tdf.clone()));
+    preimage.extend_from_slice(&u256_word(proof.spectral_index.clone()));
+    preimage.extend_from_slice(&u256_word(proof.solar_gematria_resonance.clone()));
+    preimage.extend_from_slice(&u256_word(proof.fusion_sealed.clone()));
+    preimage.extend_from_slice(&u256_word(proof.score_spec.to_string()));
+    preimage.extend_from_slice(&u256_word(proof.proposal_tdf.clone()));
+    require!(preimage.len() == 480, "abi length");
     hex_hash(&preimage)
 }
 
@@ -563,6 +681,48 @@ mod tests {
             id("shop.testnet"), 7, result, proposal.into(), container_id, 1_700_000_000,
             PROPOSAL.into(), solar(), resonance("PASS"), moral(), "hammer".into(), EXPECTED.into(), "agent".into(),
         );
+    }
+
+    #[test]
+    fn a_v2_container_seals_the_sky_proof() {
+        let mut reg = registry();
+        let proof = SolarProofV2 {
+            snapshot_hash: format!("0x{}", "22".repeat(32)),
+            solar_reference_tdf: "5781044875275".into(),
+            spectral_index: "2500000000000000000".into(),
+            solar_gematria_resonance: "790000000000000000".into(),
+            fusion_sealed: "420000000000000000".into(),
+            score_spec: 2,
+            proposal_tdf: "5781000000001".into(),
+        };
+        let proposal_hash = hex_hash(b"alpha");
+        let photon = u256_word(PHOTON_FACTOR_SCALED.to_string());
+        let hash = chained_hash_v2(
+            &proposal_hash,
+            1_700_000_000,
+            "500000000000000000",
+            "250000000000000000",
+            "500000000000000000",
+            "0",
+            &photon,
+            &zero_hash(),
+            &proof,
+        );
+        let container_id = hex_hash(format!("{proposal_hash}1700000000").as_bytes());
+        reg.store_container_v2(
+            container_id.clone(),
+            1_700_000_000,
+            proposal_hash,
+            solar(),
+            resonance("PASS"),
+            moral(),
+            "hammer".into(),
+            hash.clone(),
+            "human".into(),
+            proof,
+        );
+        assert!(reg.verify_container(container_id.clone(), hash));
+        assert_eq!(reg.get_solar_proof_v2(container_id).proposal_tdf, "5781000000001");
     }
 
     #[test]

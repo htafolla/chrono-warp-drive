@@ -118,11 +118,27 @@ contract TemporalContainerRegistry {
     /// @notice Photon factor 4/9 scaled by 1e9. Math.round((4/9)*1e9) in JS is 444444444.
     uint256 public constant PHOTON_FACTOR_SCALED = 444444444;
 
+    /// @notice Short code for sun-gematria-tdf-v1. Old containers stay on the v1 digest.
+    uint16 public constant SCORE_SPEC_SUN_GEMATRIA = 2;
+
+    /// @notice Fields sealed by the v2 digest. `proposalTdf` is the proposal TDF.
+    /// The v1 slot `solarTdf` holds that same number and is not the solar reference.
+    struct SolarProofV2 {
+        bytes32 snapshotHash;
+        uint256 solarReferenceTdf;
+        uint256 spectralIndex;
+        uint256 solarGematriaResonance;
+        uint256 fusionSealed;
+        uint16  scoreSpec;
+        uint256 proposalTdf;
+    }
+
     /// containerHash => that container's previousContainerHash.
     /// Populated for every container this bytecode stores. A container written by
     /// the previous bytecode lives on that deployment; its JSON digest is not a
     /// chained commitment and is checked off-chain by `legacyContainerHash`.
     mapping(bytes32 => bytes32) private _previousOfHash;
+    mapping(bytes32 => SolarProofV2) private _proofV2;
 
     // ---------- write ----------
 
@@ -150,7 +166,64 @@ contract TemporalContainerRegistry {
         ));
     }
 
+    /// @notice v2 digest. Same eight words as v1, then the sealed sky proof.
+    /// `scoreSpec` is padded to a 32-byte word. Old containers do not use this.
+    function computeContainerHashV2(
+        bytes32 proposalHash,
+        uint256 timestamp,
+        uint256 resonance7D,
+        uint256 gematria,
+        uint256 moral,
+        uint256 fusion,
+        bytes32 previousContainerHash,
+        bytes32 snapshotHash,
+        uint256 solarReferenceTdf,
+        uint256 spectralIndex,
+        uint256 solarGematriaResonance,
+        uint256 fusionSealed,
+        uint16 scoreSpec,
+        uint256 proposalTdf
+    ) public pure returns (bytes32) {
+        if (scoreSpec != SCORE_SPEC_SUN_GEMATRIA) revert ContainerHashMismatch(bytes32(uint256(SCORE_SPEC_SUN_GEMATRIA)), bytes32(uint256(scoreSpec)));
+        return sha256(abi.encode(
+            proposalHash,
+            timestamp,
+            resonance7D,
+            gematria,
+            moral,
+            fusion,
+            PHOTON_FACTOR_SCALED,
+            previousContainerHash,
+            snapshotHash,
+            solarReferenceTdf,
+            spectralIndex,
+            solarGematriaResonance,
+            fusionSealed,
+            uint256(scoreSpec),
+            proposalTdf
+        ));
+    }
+
     function _storedDigest(TemporalContainer storage c) internal view returns (bytes32) {
+        SolarProofV2 storage proof = _proofV2[c.containerId];
+        if (proof.scoreSpec == SCORE_SPEC_SUN_GEMATRIA) {
+            return computeContainerHashV2(
+                c.proposalHash,
+                c.timestamp,
+                c.resonanceProfile.fullBox7DComposite,
+                c.resonanceProfile.gematriaResonance,
+                c.moralOverlay.trinitariumMoralScore,
+                c.moralOverlay.trinitariumGematriaFusion,
+                c.previousContainerHash,
+                proof.snapshotHash,
+                proof.solarReferenceTdf,
+                proof.spectralIndex,
+                proof.solarGematriaResonance,
+                proof.fusionSealed,
+                proof.scoreSpec,
+                proof.proposalTdf
+            );
+        }
         return computeContainerHash(
             c.proposalHash,
             c.timestamp,
@@ -222,6 +295,80 @@ contract TemporalContainerRegistry {
             _source,
             _photonOverlay.photonFactorApplied
         );
+    }
+
+    /// @notice Store a container sealed with the v2 digest. The v1 writer is unchanged.
+    function storeContainerV2(
+        bytes32           _containerId,
+        uint256           _timestamp,
+        bytes32           _proposalHash,
+        SolarSnapshot calldata  _solarSnapshot,
+        ResonanceProfile calldata _resonanceProfile,
+        MoralOverlay calldata    _moralOverlay,
+        PhotonOverlay calldata   _photonOverlay,
+        string calldata           _hammerReason,
+        bytes32                   _containerHash,
+        string calldata           _source,
+        SolarProofV2 calldata     _proof
+    ) external {
+        if (_exists[_containerId]) revert ContainerAlreadyExists(_containerId);
+        if (_allContainerIds.length >= MAX_CONTAINERS) revert ContainerLimitReached(MAX_CONTAINERS);
+        if (_proof.scoreSpec != SCORE_SPEC_SUN_GEMATRIA) revert ContainerHashMismatch(bytes32(uint256(SCORE_SPEC_SUN_GEMATRIA)), bytes32(uint256(_proof.scoreSpec)));
+
+        bytes32 previous = latestContainerHash;
+        bytes32 recomputed = computeContainerHashV2(
+            _proposalHash,
+            _timestamp,
+            _resonanceProfile.fullBox7DComposite,
+            _resonanceProfile.gematriaResonance,
+            _moralOverlay.trinitariumMoralScore,
+            _moralOverlay.trinitariumGematriaFusion,
+            previous,
+            _proof.snapshotHash,
+            _proof.solarReferenceTdf,
+            _proof.spectralIndex,
+            _proof.solarGematriaResonance,
+            _proof.fusionSealed,
+            _proof.scoreSpec,
+            _proof.proposalTdf
+        );
+        if (_containerHash != recomputed) revert ContainerHashMismatch(recomputed, _containerHash);
+
+        _containers[_containerId] = TemporalContainer({
+            containerId:            _containerId,
+            timestamp:             _timestamp,
+            proposalHash:           _proposalHash,
+            solarSnapshot:         _solarSnapshot,
+            resonanceProfile:      _resonanceProfile,
+            moralOverlay:          _moralOverlay,
+            photonOverlay:         _photonOverlay,
+            hammerReason:          _hammerReason,
+            previousContainerHash: previous,
+            containerHash:         recomputed,
+            source:                _source,
+            creator:               msg.sender,
+            blockNumber:           block.number
+        });
+        _proofV2[_containerId] = _proof;
+        _exists[_containerId] = true;
+        _allContainerIds.push(_containerId);
+        _previousOfHash[recomputed] = previous;
+        latestContainerHash = recomputed;
+
+        emit ContainerStored(
+            _containerId,
+            msg.sender,
+            _timestamp,
+            _resonanceProfile.verdict,
+            _moralOverlay.moralNumerologicalTension,
+            _source,
+            _photonOverlay.photonFactorApplied
+        );
+    }
+
+    function getSolarProofV2(bytes32 _containerId) external view returns (SolarProofV2 memory) {
+        if (!_exists[_containerId]) revert ContainerNotFound(_containerId);
+        return _proofV2[_containerId];
     }
 
     // ---------- read ----------
