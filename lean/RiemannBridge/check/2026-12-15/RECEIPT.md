@@ -8,6 +8,6 @@ Lean `v4.37.0-rc1` checked the community edition of this bridge. The command was
 
 The three files under `oleans/` are the root modules `Main.olean`, `New/Main.olean`, and `Solution.olean` from that machine. They are a few kilobytes. They are not the dependency closure. The rest of the build was about 28 GB and is not in this repository.
 
-The original edition, Lean `v4.33.1`, was not built. The disk for that run was 46 GB, and the script stopped after the community check.
+This machine did not build the original edition. The disk was 46 GB, and the script stopped after the community check. Lookout's computer checked that edition from the prebuilt cache on 14 Dec 2026. See [`../original-v4.33.1`](../original-v4.33.1/README.md).
 
 This check does not run the Comparator, and it does not mean the live Dynamo service calls the bridge. The service does not.

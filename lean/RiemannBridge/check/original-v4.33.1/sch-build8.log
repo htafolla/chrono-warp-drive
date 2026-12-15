@@ -1,0 +1,13 @@
+⚠ [8775/8793] Replayed SchoenfeldRH.Explicit.Kernel
+warning: SchoenfeldRH/Explicit/Kernel.lean:55:49: Variable name `hc` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hc
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+✔ [8789/8793] Built SchoenfeldRH.Explicit.Formula (8.3s)
+✔ [8790/8793] Built SchoenfeldRH.Explicit (11s)
+✔ [8791/8793] Built SchoenfeldRH.LargeRH (4.5s)
+✔ [8792/8793] Built SchoenfeldRH.Main (4.5s)
+✔ [8793/8793] Built Solution (4.2s)
+Build completed successfully (8793 jobs).

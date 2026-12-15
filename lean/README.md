@@ -114,7 +114,7 @@ These are proved, not just observed.
 
 ## Riemann bridge
 
-[`RiemannBridge`](RiemannBridge/README.md) is not this package and does not use Lean `v4.36.0`. It is the limit-frame bridge. The community edition was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`: `lake build Main` finished, and `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The original edition was not built. The receipt is [`RiemannBridge/check/2026-12-15`](RiemannBridge/check/2026-12-15/RECEIPT.md). The live service does not call it.
+[`RiemannBridge`](RiemannBridge/README.md) is not this package and does not use Lean `v4.36.0`. It is the limit-frame bridge. The community edition was checked on 15 Dec 2026 in Lean `v4.37.0-rc1`: `lake build Main` finished, and `#print axioms` reported only `propext`, `Classical.choice`, and `Quot.sound`. The original edition was checked from the prebuilt cache on 14 Dec 2026. The receipts are [`RiemannBridge/check/2026-12-15`](RiemannBridge/check/2026-12-15/RECEIPT.md) and [`RiemannBridge/check/original-v4.33.1`](RiemannBridge/check/original-v4.33.1/README.md). The live service does not call it.
 
 ## CI
 
