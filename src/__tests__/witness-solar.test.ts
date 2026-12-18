@@ -20,6 +20,7 @@ import {
   WITNESS_WINDOW_CACHE_MAX,
   WITNESS_WINDOW_TTL_SECONDS,
   formatNoaaUtc,
+  getWitnessHistory,
   parseWitnessBzPayload,
   setWitnessBzFetchForTests,
   witnessWindowCacheSizeForTests,
@@ -28,6 +29,7 @@ import {
   type PhysicalSolarReading,
   type SolarStabilityBand,
 } from '../../mcp/lib/witnessSolar.js'
+import * as witnessModule from '../../mcp/lib/witnessSolar.js'
 import { clearRedisClientForTests, setRedisClientForTests } from '../../mcp/redisTestHooks.js'
 import {
   exactUsdcRequirements,
@@ -257,6 +259,27 @@ describe('physical solar-stability band', () => {
     })
   })
 
+  it('prefers an active spacecraft row over a newer inactive row', () => {
+    expect(parseWitnessBzPayload([
+      { time_tag: '2026-12-18T20:58:00', bz_gsm: -9.1, active: false },
+      { time_tag: '2026-12-18T20:56:00', bz_gsm: -4.4, active: true },
+      { time_tag: '2026-12-18T20:57:00', bz_gsm: -8.2, active: false },
+    ], WITNESS_BZ_PRIMARY_URL)).toEqual({
+      imfBz: -4.4,
+      observedAt: '2026-12-18T20:56:00.000Z',
+      source: WITNESS_BZ_PRIMARY_URL,
+    })
+    expect(parseWitnessBzPayload([
+      { time_tag: '2026-12-18T20:55:00', bz_gsm: -1.1, active: false },
+      { time_tag: '2026-12-18T20:59:00', bz_gsm: null, active: true },
+      { time_tag: '2026-12-18T20:57:00', bz_gsm: -2.5, active: false },
+    ], WITNESS_BZ_PRIMARY_URL)).toEqual({
+      imfBz: -2.5,
+      observedAt: '2026-12-18T20:57:00.000Z',
+      source: WITNESS_BZ_PRIMARY_URL,
+    })
+  })
+
   it('floors an observation into a 5-minute telemetry window', () => {
     expect(telemetryWindowId(Date.parse('2026-12-14T17:17:00.000Z'))).toBe('2026-12-14T17:15:00.000Z')
     expect(telemetryWindowId(Date.parse('2026-12-14T17:20:00.000Z'))).toBe('2026-12-14T17:20:00.000Z')
@@ -469,6 +492,19 @@ describe('witness_with_solar receipt', () => {
     expect((missing.json as WitnessBody).code).toBe('signing_key_missing')
     expect(JSON.stringify(missing.json)).not.toContain('BEGIN')
 
+    const { privateKey: p256 } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const p256Pem = p256.export({ format: 'pem', type: 'pkcs8' })
+    process.env.WITNESS_SIGNING_KEY = typeof p256Pem === 'string' ? p256Pem : ''
+    resetWitnessForTests()
+    setWitnessSolarForTests(QUIET)
+    const wrongType = await (await app.request('/.well-known/witness-keys.json')).json() as WitnessBody
+    expect(wrongType.keys).toEqual([])
+    const rejectedKey = await post('/witness_with_solar', { proposal: 'A P-256 key is not a witness key' })
+    expect(rejectedKey.status).toBe(503)
+    expect((rejectedKey.json as WitnessBody).code).toBe('signing_key_missing')
+    expect(JSON.stringify(rejectedKey.json)).not.toContain('BEGIN')
+    expect(JSON.stringify(rejectedKey.json)).not.toContain('Ed25519')
+
     const solar = {
       timestamp: '2026-12-14T17:17:00.000Z',
       source: 'NOAA_SWPC' as const,
@@ -553,6 +589,72 @@ describe('witness persistence', () => {
     }, { 'payment-signature': header })
     expect(denied.status).toBe(503)
     expect(settlements).toBe(0)
+  })
+
+  it('rejects persistToChain with dryRun before settlement or a witness log write', async () => {
+    const recordSpy = vi.spyOn(witnessModule, 'recordWitnessEntry')
+    let settlements = 0
+    setX402SettlerForTests(async () => {
+      settlements += 1
+      return { ok: true, transaction: FACILITATOR_TX }
+    })
+    const recorded = await post('/witness_with_solar', {
+      proposal: 'Record a real observation first',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect(recorded.status).toBe(200)
+    expect(recordSpy).toHaveBeenCalledTimes(1)
+    const before = await (await app.request('/witness_history?n=10')).json() as { count?: number }
+
+    const header = await exactPaymentHeader()
+    const denied = await post('/witness_with_solar', {
+      proposal: 'Paid dry run probe',
+      persistToChain: true,
+      dryRun: true,
+      evaluatedAtMs: Date.now() - 1000,
+    }, { 'payment-signature': header })
+    expect(denied.status).toBe(400)
+    const body = denied.json as WitnessBody
+    expect(body.code).toBe('invalid_dry_run')
+    expect(body.error).toBe('persistToChain and dryRun cannot both be true')
+    expect(body.persistence).toBeUndefined()
+    expect(body.receipt).toBeUndefined()
+    expect(body.signature).toBeUndefined()
+    expect(settlements).toBe(0)
+    expect(recordSpy).toHaveBeenCalledTimes(1)
+
+    const tool = await app.request('/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 67,
+        method: 'tools/call',
+        params: {
+          name: 'witness_with_solar',
+          arguments: {
+            proposal: 'Paid dry run probe from the tool',
+            persistToChain: true,
+            dryRun: true,
+            x402Payment: header,
+            evaluatedAtMs: Date.now() - 1000,
+          },
+        },
+      }),
+    })
+    expect(tool.status).toBe(200)
+    const rpc = await tool.json() as { result?: { content?: Array<{ text?: string }> } }
+    const toolBody = JSON.parse(rpc.result?.content?.[0]?.text ?? '{}') as WitnessBody & { status?: number }
+    expect(toolBody.success).toBe(false)
+    expect(toolBody.status).toBe(400)
+    expect(toolBody.code).toBe('invalid_dry_run')
+    expect(settlements).toBe(0)
+    expect(recordSpy).toHaveBeenCalledTimes(1)
+
+    const after = await (await app.request('/witness_history?n=10')).json() as { count?: number; entries?: Array<{ proposal?: string }> }
+    expect(after.count).toBe(before.count)
+    expect(after.entries?.some((entry) => entry.proposal === 'Paid dry run probe')).toBe(false)
+    expect(after.entries?.some((entry) => entry.proposal === 'Paid dry run probe from the tool')).toBe(false)
   })
 
   it('records an operator-paid witness without a settler call', async () => {
@@ -876,11 +978,53 @@ describe('witness telemetry fail-closed', () => {
     const rpc = await listed.json() as { result?: { tools?: Array<{ name?: string; inputSchema?: { properties?: { action?: { description?: string } } } }> } }
     const tool = rpc.result?.tools?.find((entry) => entry.name === 'witness_with_solar')
     expect(tool?.inputSchema?.properties?.action?.description).toContain('Alias of proposal')
+    const docsPage = await (await app.request('/docs')).json() as { docs?: string }
+    const documentation = docsPage.docs ?? ''
+    const toolHeading = documentation.indexOf('### 21. witness_with_solar')
+    const httpHeading = documentation.indexOf('## HTTP Endpoints (non-tool)')
+    expect(toolHeading).toBeGreaterThan(-1)
+    expect(httpHeading).toBeGreaterThan(toolHeading)
+    expect(documentation.slice(httpHeading)).not.toContain('### 21. witness_with_solar')
     const aliased = await post('/witness_with_solar', {
       action: 'Alias without a proposal field',
       evaluatedAtMs: Date.now() - 1000,
     })
     expect(aliased.status).toBe(200)
     expect((aliased.json as WitnessBody).receipt?.canonicalAction).toBe('Alias without a proposal field')
+  })
+
+  it('returns no witness history rows when the limit is not positive', async () => {
+    const redis = fakeRedis()
+    setRedisClientForTests(redis.client)
+    const witnessed = await post('/witness_with_solar', {
+      proposal: 'One recorded observation',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect(witnessed.status).toBe(200)
+    const positive = await (await app.request('/witness_history?n=10')).json() as { count?: number }
+    expect(positive.count).toBeGreaterThan(0)
+    for (const query of ['-1', '0']) {
+      const page = await (await app.request(`/witness_history?n=${query}`)).json() as { entries?: unknown[]; count?: number }
+      expect(page.entries).toEqual([])
+      expect(page.count).toBe(0)
+    }
+    expect(await getWitnessHistory(-1)).toEqual([])
+    expect(await getWitnessHistory(0)).toEqual([])
+    expect(await getWitnessHistory(Number.NaN)).toEqual([])
+  })
+
+  it('reports a size limit when a structured proposal is too long', async () => {
+    const denied = await post('/witness_with_solar', {
+      structuredProposal: {
+        summary: 's'.repeat(16_001),
+        source: 'human',
+        intent: 'observe',
+      },
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect(denied.status).toBe(400)
+    const body = denied.json as WitnessBody
+    expect(body.error).toBe('proposal text is too long')
+    expect(body.code).toBe('bad_input')
   })
 })

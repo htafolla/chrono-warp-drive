@@ -1036,19 +1036,20 @@ Converts a governance output (from either \`evaluate_governance\` or \`govern_wi
 - **Inputs**: \`governanceOutput\`
 - **Outputs**: \`explanation\`
 
-## HTTP Endpoints (non-tool)
-
 ### 21. witness_with_solar
 
 Witness, not judge. Binds \`sha256(canonical_action)\` to one NOAA telemetry window and returns a detached Ed25519 signature. The solar-stability band (\`QUIET\`, \`MODERATE\`, \`ACTIVE\`, \`STORM\`) is computed only from Kp, GOES X-ray flare class/flux, proton flux, and IMF Bz.
 
 Telemetry is an operator-attested TLS observation of NOAA SWPC. NOAA SWPC feeds are unsigned TLS. The receipt does not claim safety authority.
 
-- **Inputs**: \`proposal\` or \`action\` or \`structuredProposal\`, optional \`telemetryWindow\` (must match the server-derived NOAA window), \`evaluatedAtMs\`, \`persistToChain\`, \`x402Payment\`
+- **Inputs**: \`proposal\` or \`action\` or \`structuredProposal\`, optional \`telemetryWindow\` (must match the server-derived NOAA window), \`evaluatedAtMs\`, \`persistToChain\`, \`x402Payment\`, \`dryRun\`
 - **Outputs**: \`receipt\`, \`signature\`, \`keyId\`, \`solarStabilityBand\`, \`solarProvenance.snapshotHash\`
 - **Keys**: \`GET /.well-known/witness-keys.json\`
 - **Check**: \`POST /verify\` with \`{ receipt, signature }\`
 - **Log**: \`GET /witness_history\` (separate from \`/history\`)
+- **dryRun**: signs the receipt and skips the witness log. \`persistToChain: true\` with \`dryRun: true\` is HTTP 400 before x402 settlement.
+
+## HTTP Endpoints (non-tool)
 
 ### /public_feed (GET)
 Returns the most recent proposals shared publicly via \`govern_with_solar\` (up to 50 entries).
@@ -1744,9 +1745,9 @@ const TOOL_DEFINITIONS = [
         telemetryWindow: { type: 'string', description: 'Optional check of the server-derived 5-minute NOAA observation window. Any other value is rejected. The server derives the window from the NOAA observation time.' },
         evaluatedAtMs: { type: 'number', description: 'Evaluation time in ms. Defaults to now and is bound into the receipt.' },
         timestamp: { type: 'number', description: 'Alias of evaluatedAtMs.' },
-        persistToChain: { type: 'boolean', default: false, description: 'Record a paid witness entry. Operator Bearer key or x402 exact 0.01 USDC on Base. Not gated by a solar band.' },
+        persistToChain: { type: 'boolean', default: false, description: 'Record a paid witness entry. Operator Bearer key or x402 exact 0.01 USDC on Base. Not gated by a solar band. HTTP 400 when dryRun is also true, before x402 settlement.' },
         x402Payment: { type: 'string', description: 'Base64 x402 v2 PAYMENT-SIGNATURE payload for persistToChain.' },
-        dryRun: { type: 'boolean', default: false, description: 'Sign the receipt without writing the witness log.' },
+        dryRun: { type: 'boolean', default: false, description: 'Sign the receipt without writing the witness log. HTTP 400 when persistToChain is also true; that combination is rejected before x402 settlement.' },
       },
       required: [],
     },
@@ -1947,10 +1948,10 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
       })
       const payload: unknown = await res.json()
       if (res.status !== 200) {
-        const error = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
-          ? payload.error
-          : 'Witness request failed'
-        return { success: false, error, status: res.status }
+        const record = payload && typeof payload === 'object' ? payload as { error?: unknown; code?: unknown } : null
+        const error = record && typeof record.error === 'string' ? record.error : 'Witness request failed'
+        const code = record && typeof record.code === 'string' ? record.code : undefined
+        return { success: false, error, status: res.status, ...(code ? { code } : {}) }
       }
       return payload
     }
