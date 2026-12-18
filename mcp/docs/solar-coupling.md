@@ -87,6 +87,10 @@ See `mcp/lib/__tests__/solarCoupling.test.ts` for vitest coverage of:
 - output clamping in storm conditions
 - input clamping for out-of-range features
 
+## HTTP surface
+
+`POST /witness_with_solar` is the primary solar endpoint: a non-gating Ed25519 witness. Keys are `GET /.well-known/witness-keys.json`. Check a receipt with `POST /verify`. Payment discovery is `GET /.well-known/x402`. `POST /govern_with_solar` remains live for existing callers and is deprecated.
+
 ## Future work
 
 - Promote `SolarFeatures` to a first-class neural input (concatenate to the

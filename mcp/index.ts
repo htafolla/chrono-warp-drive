@@ -900,13 +900,15 @@ Validates that the Trinitarium ratio (\`phi\`) is the exact fraction 5/3.
 
 ## Governance System Overview (v4.8)
 
+**Primary solar API:** \`witness_with_solar\` is the non-gating Ed25519 witness. It binds an action to one NOAA telemetry window and returns a detached signature. It does not issue a PASS/REJECT verdict. Keys: \`GET /.well-known/witness-keys.json\`. Check: \`POST /verify\`. Paid persistence is \`persistToChain\` at 0.01 USDC and is not gated by a solar band. \`govern_with_solar\` remains live for existing callers and is **deprecated**.
+
 Dynamo uses a **dual-oscillator governance model** for go/no-go decisions:
 
 ### The Two Oscillators
 
 | Oscillator     | Endpoint                | Purpose                                      | Key Outputs |
 |----------------|-------------------------|----------------------------------------------|-------------|
-| **Solar**      | \`/govern_with_solar\`    | Real-world environmental conditions (NOAA)   | \`adjustedVoteWeight\`, \`solarModulation\`, solar context |
+| **Solar**      | \`/govern_with_solar\` (deprecated; prefer \`/witness_with_solar\`) | Real-world environmental conditions (NOAA)   | \`adjustedVoteWeight\`, \`solarModulation\`, solar context |
 | **Alignment**  | \`/governance\`           | Proposal-specific resonance & alignment      | \`resonanceScore\`, \`isotopicRatio\`, \`recommendation\` |
 
 ### Decision Logic
@@ -937,7 +939,9 @@ Full governance pipeline (emit → cross-correlate → triangulate → fuse → 
 
 ### 16. govern_with_solar
 
-Enhanced governance decision with real-time solar context from NOAA GOES (7 channels: X-ray, protons, electrons, magnetometer, solar wind, Kp).
+> **Deprecated — use \`witness_with_solar\`.** This tool and \`POST /govern_with_solar\` stay live and backward-compatible. New callers should use \`witness_with_solar\` (section 21), \`GET /.well-known/witness-keys.json\`, and \`POST /verify\`.
+
+Enhanced governance decision with real-time solar context from NOAA GOES (7 channels: X-ray, protons, electrons, magnetometer, solar wind, Kp). Legacy verdict API.
 
 This tool runs the **Solar Isotopic Hammer (v2)** — a multi-dimensional resonance calculation inside the isotopic temporal vortex.
 
@@ -1007,9 +1011,10 @@ Storm override: PASS → NEEDS_REVISION regardless of score, confidence drops 0.
 **persistToChain auth:** evaluation stays open. Persisting accepts \`Authorization: Bearer <MCP_WRITE_API_KEY>\` or an x402 exact payment (header \`PAYMENT-SIGNATURE\`, or \`x402Payment\`). The Groover registry does not publish a verify route for an apiKey or a DID signature, so the agent path is the x402 payment: scheme \`exact\`, network \`eip155:8453\`, asset Base USDC, amount \`10000\` (0.01 USDC, the cap) paid to the vortex treasury. \`X402_FACILITATOR_URL\` settles it. REJECT does not persist and is not charged. Cooldown, replay, and the vortex signing key are unchanged. Factory-parity mint (step 4) uses this \`containerId\` as \`dynamoCitation\`.
 
 **When to use:**
-- Most strategic or high-impact proposals (**recommended default**)
-- When real-world solar conditions should influence the decision
-- For agentic AI governance, multi-agent policy approval, and autonomous decision gates
+- Legacy callers that still need a PASS / NEEDS_REVISION / REJECT verdict
+- Existing \`govern_with_solar\` integrations during the deprecation window
+
+**Prefer \`witness_with_solar\`** for new work. It is the primary solar endpoint and does not gate on a verdict.
 
 **When to use \`evaluate_governance\` instead:**
 - Purely technical or low-level protocol decisions
@@ -1037,6 +1042,8 @@ Converts a governance output (from either \`evaluate_governance\` or \`govern_wi
 - **Outputs**: \`explanation\`
 
 ### 21. witness_with_solar
+
+**Primary non-gating Ed25519 witness API.** Prefer this over deprecated \`govern_with_solar\`.
 
 Witness, not judge. Binds \`sha256(canonical_action)\` to one NOAA telemetry window and returns a detached Ed25519 signature. The solar-stability band (\`QUIET\`, \`MODERATE\`, \`ACTIVE\`, \`STORM\`) is computed only from Kp, GOES X-ray flare class/flux, proton flux, and IMF Bz.
 
@@ -1068,20 +1075,22 @@ Returns the most recent proposals shared publicly via \`govern_with_solar\` (up 
 ## Common Workflows
 - **Signal Analysis**: \`emit_isotopic_signal\` → \`cross_correlate\` → \`triangulate_signals\`
 - **Temporal Analysis**: \`compute_tdf\` → \`compute_tptt\` → \`black_hole_sequence\`
-- **Governance**: \`evaluate_governance\` or \`govern_with_solar\`
+- **Witness (primary)**: \`witness_with_solar\`, then \`POST /verify\`
+- **Governance (legacy)**: \`evaluate_governance\` or deprecated \`govern_with_solar\`
 - **Phase Analysis**: \`kuramoto_sync\` → \`wave_function\` → \`harmonic_oscillator\`
 
-## Choosing Between \`evaluate_governance\` and \`govern_with_solar\`
+## Choosing a solar endpoint
 
-| Tool                    | Solar Context | Best For                          | Recommendation                          |
-|-------------------------|---------------|-----------------------------------|-----------------------------------------|
-| \`evaluate_governance\`   | No            | Purely technical decisions        | Use when external modifiers are undesired |
-| \`govern_with_solar\`     | Yes           | Strategic / high-impact decisions | **Preferred default** for most proposals   |
+| Tool                    | Role | Recommendation |
+|-------------------------|------|----------------|
+| \`witness_with_solar\`    | Non-gating Ed25519 witness of an action and a NOAA window | **Primary.** New callers start here. |
+| \`evaluate_governance\`   | Proposal resonance without solar context | Technical decisions that should ignore external modifiers |
+| \`govern_with_solar\`     | Legacy solar verdict (PASS / NEEDS_REVISION / REJECT) | **Deprecated.** Still live for existing callers |
 
 **Quick Guidance:**
-- Use \`govern_with_solar\` for most proposals (especially strategy or direction).
-- Use \`evaluate_governance\` for low-level technical decisions.
-- For high-stakes decisions, consider running both and comparing.
+- Use \`witness_with_solar\` for new solar-grounded records. Read \`GET /.well-known/witness-keys.json\` and check with \`POST /verify\`.
+- Use \`evaluate_governance\` for low-level technical decisions with no solar witness.
+- \`govern_with_solar\` remains backward-compatible and is not the recommended endpoint.
 
 ## Solar Isotopic Hammer (v2)
 
@@ -1524,7 +1533,7 @@ app.get('/.well-known/agent-card.json', (c: Context) => {
       {
         id: 'govern_with_solar',
         name: 'govern_with_solar',
-        description: `POST ${HAMMER}/govern_with_solar`,
+        description: `[DEPRECATED — use witness_with_solar] POST ${HAMMER}/govern_with_solar`,
         tags: ['mcp', 'governance'],
       },
       {
@@ -1546,9 +1555,22 @@ app.get('/.well-known/agent-card.json', (c: Context) => {
 app.get('/.well-known/x402', (c: Context) => {
   return c.json({
     x402Version: 2,
-    note: 'Dynamo governance evaluation is open. persistToChain on /govern_with_solar accepts the exact USDC payment below, capped at 0.01 USDC. Hangar shops stay on clearing.rippel.ai.',
+    note: 'witness_with_solar is the primary solar endpoint. Observation is free. persistToChain on POST /witness_with_solar accepts the exact USDC payment below, capped at 0.01 USDC, and is not gated by a verdict. Read signing keys at GET /.well-known/witness-keys.json and check a receipt with POST /verify. govern_with_solar remains live for existing callers and is deprecated. Hangar shops stay on clearing.rippel.ai.',
     accepts: [exactUsdcRequirements()],
-    resource: `${HAMMER}/govern_with_solar`,
+    resource: `${HAMMER}/witness_with_solar`,
+    primary: {
+      witness: `${HAMMER}/witness_with_solar`,
+      keys: `${HAMMER}/.well-known/witness-keys.json`,
+      verify: `${HAMMER}/verify`,
+    },
+    deprecated: {
+      govern_with_solar: {
+        resource: `${HAMMER}/govern_with_solar`,
+        successor: `${HAMMER}/witness_with_solar`,
+        keys: `${HAMMER}/.well-known/witness-keys.json`,
+        verify: `${HAMMER}/verify`,
+      },
+    },
     resources: [
       `${HANGAR}/v1/extract`,
       `${HANGAR}/v1/skim`,
@@ -1730,7 +1752,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'govern_with_solar',
-    description: 'Enhanced governance with real-time solar context from NOAA GOES. Uses the Solar Isotopic Hammer (bag-of-words XOR + Gaussian similarity) for per-proposal resonance scoring. Optionally accepts spectralQuality from NeuralFusion as a 5th resonance dimension. Accepts a raw proposal string OR a structuredDerivativeProposal object (with summary field). persistToChain writes a non-REJECT verdict and returns temporalContainer.containerId. That requires the operator Bearer key or an x402 exact 0.01 USDC payment on Base (PAYMENT-SIGNATURE header or x402Payment).',
+    description: '[DEPRECATED — use witness_with_solar] Enhanced governance with real-time solar context from NOAA GOES. Uses the Solar Isotopic Hammer (bag-of-words XOR + Gaussian similarity) for per-proposal resonance scoring. Optionally accepts spectralQuality from NeuralFusion as a 5th resonance dimension. Accepts a raw proposal string OR a structuredDerivativeProposal object (with summary field). persistToChain writes a non-REJECT verdict and returns temporalContainer.containerId. That requires the operator Bearer key or an x402 exact 0.01 USDC payment on Base (PAYMENT-SIGNATURE header or x402Payment). Schema and behavior are unchanged. witness_with_solar is the primary non-gating Ed25519 witness API.',
     inputSchema: { type: 'object', properties: { proposal: { type: 'string', minLength: 10, description: 'Governance proposal text (alternative to structuredProposal)' }, structuredProposal: { type: 'object', description: 'Structured derivative proposal with summary, intent, stateDelta (alternative to proposal string)' }, baseVoteWeight: { type: 'number', default: 1.0, description: 'Base vote weight (0.5-1.5)' }, sharePublicly: { type: 'boolean', default: false, description: 'If true, adds this proposal to the public feed (GET /public_feed)' }, persistToChain: { type: 'boolean', default: false, description: 'When true, persist a non-REJECT verdict and return temporalContainer.containerId. Requires the operator Bearer key or an x402 exact USDC payment on Base (0.01 USDC).' }, x402Payment: { type: 'string', description: 'Base64 x402 v2 PAYMENT-SIGNATURE payload for persistToChain. Exact scheme, eip155:8453, Base USDC, 10000 atomic units (0.01 USDC) to the vortex treasury. Same credential as the PAYMENT-SIGNATURE header.' }, paymentId: { type: 'string', description: 'EIP-3009 nonce of a server-side paid-unfulfilled record. Resume requires this, payer, and the same proposal. A settle tx hash is not a credential.' }, payer: { type: 'string', description: 'Payer (from) bound to that paid-unfulfilled record.' }, spectralQuality: { type: 'number', description: 'Optional NeuralFusion spectral quality (0-1). When provided, used as 5th resonance dimension at 10% weight. Weights rebalance to 0.18/0.18/0.27/0.27/0.10. When absent, 4D formula 0.20/0.20/0.30/0.30 applies.' }, timestamp: { type: 'number', description: 'Evaluation time in ms. Defaults to now, is returned as evaluatedAt, and is the clock mixed into the 7D TDF nonce. The same timestamp reproduces the verdict.' }, dryRun: { type: 'boolean', default: false, description: 'When true, skip the Redis history write. GOVERN_REDIS_WRITE=0 skips that write for every caller. persistToChain is unchanged.' } }, required: [] },
   },
   {
@@ -2129,7 +2151,9 @@ app.route('/', createGovernanceRouter(TOOL_HANDLERS))
 app.get('/govern_with_solar', (c: Context) => {
   return c.json({
     name: 'govern_with_solar',
-    description: 'Enhanced governance with real-time solar context from NOAA GOES. Uses the Solar Isotopic Hammer (bag-of-words XOR + Gaussian similarity) for per-proposal resonance scoring. Accepts a raw proposal string OR a structured derivative proposal.',
+    deprecated: true,
+    successor: '/witness_with_solar',
+    description: '[DEPRECATED — use witness_with_solar] Legacy solar verdict endpoint. Still live and backward-compatible. New callers should POST /witness_with_solar, read GET /.well-known/witness-keys.json, and check receipts with POST /verify. Enhanced governance with real-time solar context from NOAA GOES. Uses the Solar Isotopic Hammer (bag-of-words XOR + Gaussian similarity) for per-proposal resonance scoring. Accepts a raw proposal string OR a structured derivative proposal.',
     method: 'POST',
     url: 'https://mcp-production-80e2.up.railway.app/govern_with_solar',
     parameters: {
@@ -2144,10 +2168,10 @@ app.get('/govern_with_solar', (c: Context) => {
       spectralQuality: { type: 'number', required: false, description: 'Optional NeuralFusion spectral quality (0-1). When provided, used as 5th resonance dimension at 10% weight. Weights rebalance to 0.18/0.18/0.27/0.27/0.10. When absent, 4D formula 0.20/0.20/0.30/0.30 applies.' },
     },
     when_to_use: [
-      'Most strategic or high-impact proposals (recommended default)',
-      'When you want decisions to include live cosmic context',
-      'During elevated solar activity (applies more conservative weighting)',
+      'Legacy callers that still need a PASS / NEEDS_REVISION / REJECT verdict',
+      'Existing govern_with_solar integrations during the deprecation window',
     ],
+    prefer: 'POST /witness_with_solar is the primary non-gating Ed25519 witness. GET /.well-known/witness-keys.json publishes keys. POST /verify checks a receipt.',
     when_to_use_evaluate_governance_instead: [
       'Purely technical or low-level protocol decisions',
       'When you want to exclude external modifiers',
@@ -2207,6 +2231,8 @@ app.post('/govern_with_solar/paid-unfulfilled', async (c: Context) => {
 })
 
 app.post('/govern_with_solar', async (c: Context) => {
+  c.header('Deprecation', 'true')
+  c.header('Link', '</witness_with_solar>; rel="successor-version"')
   const body = await c.req.json()
   const persistToChain = body.persistToChain === true && (body.nearReceipt == null)
   const rawProposal = body.proposal ?? body.structuredProposal

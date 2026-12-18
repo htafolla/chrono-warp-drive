@@ -44,6 +44,16 @@ npm test           # vitest (7 tests)
 npm run build      # production build
 ```
 
+## Witness API
+
+`POST /witness_with_solar` is the primary solar endpoint. It returns a non-gating Ed25519 witness receipt for an action and one NOAA telemetry window. It does not issue a PASS, NEEDS_REVISION, or REJECT verdict.
+
+- Keys: `GET /.well-known/witness-keys.json`
+- Check a receipt: `POST /verify`
+- Paid persistence (`persistToChain`) is 0.01 USDC via x402 and is not gated on a solar band. Discovery: `GET /.well-known/x402` (`resource` is `witness_with_solar`).
+
+`POST /govern_with_solar` remains live for existing callers and is deprecated. Responses include `Deprecation: true` and `Link: </witness_with_solar>; rel="successor-version"`. The MCP tool description is marked `[DEPRECATED — use witness_with_solar]`. Schema and verdict behavior are unchanged.
+
 ## CI/CD
 
 GitHub Actions runs on every push to `main`:
