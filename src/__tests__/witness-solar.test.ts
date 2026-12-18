@@ -14,9 +14,14 @@ import {
   SOLAR_BAND_THRESHOLDS,
   TELEMETRY_WINDOW_MS,
   telemetryWindowId,
+  WITNESS_BZ_PRIMARY_URL,
+  WITNESS_BZ_SUMMARY_URL,
   WITNESS_TRUST_DISCLOSURE,
   WITNESS_WINDOW_CACHE_MAX,
   WITNESS_WINDOW_TTL_SECONDS,
+  formatNoaaUtc,
+  parseWitnessBzPayload,
+  setWitnessBzFetchForTests,
   witnessWindowCacheSizeForTests,
   witnessWindowHasForTests,
   type FlareClass,
@@ -152,7 +157,13 @@ interface WitnessBody {
     evaluatedAtMs?: number
     keyId?: string
     trust?: { disclosure?: string; safetyAuthority?: boolean; signedFeed?: boolean }
-      solarProvenance?: { snapshotHash?: string; observedAt?: string; values?: { kpIndex?: number; protonFlux?: number; imfBz?: number } }
+      solarProvenance?: {
+        snapshotHash?: string
+        observedAt?: string
+        bzSource?: string
+        bzObservedAt?: string
+        values?: { kpIndex?: number; protonFlux?: number; imfBz?: number }
+      }
   }
   persistence?: { verdictGate?: string; via?: string; amountAtomic?: string; settleTransaction?: string }
   verified?: boolean
@@ -231,6 +242,19 @@ describe('physical solar-stability band', () => {
     const texts = ['a quiet picnic', 'REJECT the entire observatory', 'zzzzzzzzzzzz different prompt']
     const bands = texts.map(() => classifySolarStabilityBand(quietShift({ kpIndex: 4 })))
     expect(new Set(bands)).toEqual(new Set<SolarStabilityBand>(['MODERATE']))
+  })
+
+  it('parses a zone-less NOAA timestamp as UTC', () => {
+    expect(formatNoaaUtc('2026-12-18T20:56:00')).toBe('2026-12-18T20:56:00.000Z')
+    expect(formatNoaaUtc('2026-12-18 20:56:00')).toBe('2026-12-18T20:56:00.000Z')
+    expect(parseWitnessBzPayload(
+      { Bz: -4.25, TimeStamp: '2026-12-18T20:56:00' },
+      WITNESS_BZ_SUMMARY_URL,
+    )).toEqual({
+      imfBz: -4.25,
+      observedAt: '2026-12-18T20:56:00.000Z',
+      source: WITNESS_BZ_SUMMARY_URL,
+    })
   })
 
   it('floors an observation into a 5-minute telemetry window', () => {
@@ -651,7 +675,7 @@ function fakeRedis() {
 }
 
 describe('witness telemetry fail-closed', () => {
-  it('refuses fallback protons or wind before signing or settling', async () => {
+  it('refuses a fallback proton channel before signing or settling', async () => {
     setWitnessSolarForTests(null)
     let settlements = 0
     setX402SettlerForTests(async () => {
@@ -659,25 +683,92 @@ describe('witness telemetry fail-closed', () => {
       return { ok: true, transaction: FACILITATOR_TX }
     })
     const header = await exactPaymentHeader()
-    for (const channel of ['protons', 'wind'] as const) {
-      vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(liveSolar({
-        channelStatus: { [channel]: 'fallback' },
-        protonFlux: 0,
-        imfBz: 0,
-      }))
-      const denied = await post('/witness_with_solar', {
-        proposal: `Do not sign a ${channel} fallback`,
-        persistToChain: true,
-        evaluatedAtMs: Date.now() - 1000,
-      }, { 'payment-signature': header })
-      expect(denied.status).toBe(503)
-      const body = denied.json as WitnessBody
-      expect(body.code).toBe('telemetry_unavailable')
-      expect(body.signature).toBeUndefined()
-      expect(body.receipt).toBeUndefined()
-      expect(JSON.stringify(body)).not.toContain('protonFlux')
-      vi.restoreAllMocks()
+    vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(liveSolar({
+      channelStatus: { protons: 'fallback' },
+      protonFlux: 0,
+      imfBz: 0,
+    }))
+    const denied = await post('/witness_with_solar', {
+      proposal: 'Do not sign a proton fallback',
+      persistToChain: true,
+      evaluatedAtMs: Date.now() - 1000,
+    }, { 'payment-signature': header })
+    expect(denied.status).toBe(503)
+    const body = denied.json as WitnessBody
+    expect(body.code).toBe('telemetry_unavailable')
+    expect(body.signature).toBeUndefined()
+    expect(body.receipt).toBeUndefined()
+    expect(JSON.stringify(body)).not.toContain('protonFlux')
+    expect(settlements).toBe(0)
+  })
+
+  it('uses the witness Bz feed when the wind channel is fallback', async () => {
+    setWitnessSolarForTests(null)
+    const calls: string[] = []
+    setWitnessBzFetchForTests(async (url) => {
+      calls.push(url)
+      if (url !== WITNESS_BZ_PRIMARY_URL) throw new Error('summary should not be required')
+      return [
+        { time_tag: '2026-12-18T20:55:00', bz_gsm: -1.2, active: false },
+        { time_tag: '2026-12-18T20:56:00', bz_gsm: -7.5, active: true },
+        { time_tag: '2026-12-18T20:56:00', bz_gsm: -3, active: false },
+      ]
+    })
+    const solar = liveSolar({
+      timestamp: '2026-12-18T21:35:00.000Z',
+      observedAt: '2026-12-18T20:50:00',
+      channelStatus: { xray: 'ok', kp: 'ok', protons: 'ok', wind: 'fallback' },
+      protonFlux: 0.4,
+      imfBz: 0,
+    })
+    if (solar.observationTimes) {
+      solar.observationTimes.mag = '2026-12-18T21:35:00.000Z'
+      solar.observationTimes.electrons = '2026-12-18T21:35:00.000Z'
     }
+    vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(solar)
+    const witnessed = await post('/witness_with_solar', {
+      proposal: 'Sign the live IMF Bz',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect(witnessed.status).toBe(200)
+    const body = witnessed.json as WitnessBody
+    expect(body.receipt?.solarProvenance?.values?.imfBz).toBe(-7.5)
+    expect(body.receipt?.solarProvenance?.bzSource).toBe(WITNESS_BZ_PRIMARY_URL)
+    expect(body.receipt?.solarProvenance?.bzObservedAt).toBe('2026-12-18T20:56:00.000Z')
+    expect(body.receipt?.solarProvenance?.observedAt).toBe('2026-12-18T20:56:00.000Z')
+    expect(body.receipt?.telemetryWindow).toBe('2026-12-18T20:55:00.000Z')
+    expect(calls).toEqual([WITNESS_BZ_PRIMARY_URL])
+    const verified = await post('/verify', { receipt: body.receipt, signature: body.signature })
+    expect((verified.json as WitnessBody).verified).toBe(true)
+  })
+
+  it('fails closed before settlement when wind and the witness Bz feeds are both down', async () => {
+    setWitnessSolarForTests(null)
+    let settlements = 0
+    setX402SettlerForTests(async () => {
+      settlements += 1
+      return { ok: true, transaction: FACILITATOR_TX }
+    })
+    setWitnessBzFetchForTests(async (url) => {
+      if (url === WITNESS_BZ_SUMMARY_URL) return { Bz: null, TimeStamp: '' }
+      throw new Error('rtsw unavailable')
+    })
+    vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(liveSolar({
+      channelStatus: { xray: 'ok', kp: 'ok', protons: 'ok', wind: 'fallback' },
+      imfBz: 0,
+      protonFlux: 0.4,
+    }))
+    const header = await exactPaymentHeader()
+    const denied = await post('/witness_with_solar', {
+      proposal: 'Do not sign a synthetic Bz',
+      persistToChain: true,
+      evaluatedAtMs: Date.now() - 1000,
+    }, { 'payment-signature': header })
+    expect(denied.status).toBe(503)
+    const body = denied.json as WitnessBody
+    expect(body.code).toBe('telemetry_unavailable')
+    expect(body.signature).toBeUndefined()
+    expect(JSON.stringify(body)).not.toContain('"imfBz":0')
     expect(settlements).toBe(0)
   })
 
@@ -685,12 +776,17 @@ describe('witness telemetry fail-closed', () => {
     setWitnessSolarForTests(null)
     const fetchTime = '2026-12-18T21:35:00.000Z'
     const noaaTime = '2026-12-10T12:04:00.000Z'
-    vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(liveSolar({
+    const solar = liveSolar({
       timestamp: fetchTime,
       observedAt: noaaTime,
       protonFlux: 0.4,
       imfBz: 2,
-    }))
+    })
+    if (solar.observationTimes) {
+      solar.observationTimes.mag = fetchTime
+      solar.observationTimes.electrons = fetchTime
+    }
+    vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(solar)
     const witnessed = await post('/witness_with_solar', {
       proposal: 'Stamp the NOAA observation',
       evaluatedAtMs: Date.now() - 1000,

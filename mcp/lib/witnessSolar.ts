@@ -16,7 +16,9 @@ export const WITNESS_REDIS_KEY = 'dynamo:witness'
 export const WITNESS_WINDOW_PREFIX = 'witness:window:'
 export const WITNESS_WINDOW_TTL_SECONDS = 24 * 60 * 60
 export const WITNESS_WINDOW_CACHE_MAX = 512
-const REQUIRED_LIVE_CHANNELS = ['xray', 'kp', 'protons', 'wind'] as const
+export const WITNESS_BZ_PRIMARY_URL = 'https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json'
+export const WITNESS_BZ_SUMMARY_URL = 'https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json'
+const REQUIRED_LIVE_CHANNELS = ['xray', 'kp', 'protons'] as const
 const MAX_WITNESS_ENTRIES = 10_000
 const MAX_ACTION_CHARS = 16_000
 
@@ -86,6 +88,8 @@ export interface PhysicalSolarReading {
   protonFlux: number
   imfBz: number
   observedAt: string
+  bzSource?: string
+  bzObservedAt?: string
 }
 
 export interface FrozenTelemetry {
@@ -97,6 +101,8 @@ export interface FrozenTelemetry {
   flareClass: FlareClass
   protonFlux: number
   imfBz: number
+  bzSource?: string
+  bzObservedAt?: string
 }
 
 export interface WitnessSolarProvenance {
@@ -106,6 +112,8 @@ export interface WitnessSolarProvenance {
   signedBySource: false
   telemetryWindow: string
   observedAt: string
+  bzSource?: string
+  bzObservedAt?: string
   values: {
     kpIndex: number
     flareClass: FlareClass
@@ -223,10 +231,39 @@ export function resetWitnessForTests(): void {
   memoryLog.length = 0
   keyCache = null
   injectedSample = null
+  bzFetchImpl = null
 }
 
 export function setWitnessSolarForTests(sample: PhysicalSolarReading | null): void {
   injectedSample = sample
+}
+
+export interface WitnessBzReading {
+  imfBz: number
+  observedAt: string
+  source: string
+}
+
+/** Zone-less NOAA stamps are UTC. `2026-12-18T20:56:00` and `2026-12-18 20:56:00` both mean that UTC instant. */
+export function parseNoaaUtc(value: string): number | null {
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return null
+  const withT = trimmed.includes('T') ? trimmed : trimmed.replace(' ', 'T')
+  const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(withT) ? withT : `${withT}Z`
+  const parsed = Date.parse(zoned)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+export function formatNoaaUtc(value: string): string | null {
+  const parsed = parseNoaaUtc(value)
+  return parsed === null ? null : new Date(parsed).toISOString()
+}
+
+type BzFetch = (url: string) => Promise<unknown>
+let bzFetchImpl: BzFetch | null = null
+
+export function setWitnessBzFetchForTests(fetchImpl: BzFetch | null): void {
+  bzFetchImpl = fetchImpl
 }
 
 export function witnessWindowCacheSizeForTests(): number {
@@ -368,11 +405,14 @@ function snapshotValues(frozen: FrozenTelemetry): WitnessSolarProvenance['values
 }
 
 export function snapshotHashFor(frozen: FrozenTelemetry): string {
-  return sha256Hex(canonicalJson({
+  const body: Record<string, unknown> = {
     observedAt: frozen.observedAt,
     telemetryWindow: frozen.telemetryWindow,
     values: snapshotValues(frozen),
-  }))
+  }
+  if (typeof frozen.bzObservedAt === 'string') body.bzObservedAt = frozen.bzObservedAt
+  if (typeof frozen.bzSource === 'string') body.bzSource = frozen.bzSource
+  return sha256Hex(canonicalJson(body))
 }
 
 function provenanceFor(frozen: FrozenTelemetry): WitnessSolarProvenance {
@@ -383,6 +423,8 @@ function provenanceFor(frozen: FrozenTelemetry): WitnessSolarProvenance {
     signedBySource: false,
     telemetryWindow: frozen.telemetryWindow,
     observedAt: frozen.observedAt,
+    ...(typeof frozen.bzSource === 'string' ? { bzSource: frozen.bzSource } : {}),
+    ...(typeof frozen.bzObservedAt === 'string' ? { bzObservedAt: frozen.bzObservedAt } : {}),
     values: snapshotValues(frozen),
   }
 }
@@ -508,33 +550,101 @@ function assertLiveChannels(data: SolarData): void {
   }
 }
 
-function observedAtFromNoaa(data: SolarData): string {
-  const times = data.observationTimes
-  const stamps = [times?.xray, times?.protons, times?.electrons, times?.mag, times?.wind, times?.kp]
+function bandStamp(value: string | null | undefined): string {
+  if (typeof value !== 'string') throw new WitnessTelemetryUnavailable()
+  const formatted = formatNoaaUtc(value)
+  if (!formatted) throw new WitnessTelemetryUnavailable()
+  return formatted
+}
+
+function latestBandObservedAt(stamps: readonly string[]): string {
   let best = Number.NEGATIVE_INFINITY
   for (const stamp of stamps) {
-    if (typeof stamp !== 'string' || stamp.length === 0) continue
-    const parsed = Date.parse(stamp)
-    if (Number.isFinite(parsed) && parsed > best) best = parsed
+    const parsed = parseNoaaUtc(stamp)
+    if (parsed === null) throw new WitnessTelemetryUnavailable()
+    if (parsed > best) best = parsed
   }
   if (!Number.isFinite(best)) throw new WitnessTelemetryUnavailable()
   return new Date(best).toISOString()
 }
 
-function readingFromSolar(data: SolarData): PhysicalSolarReading {
+function finiteBz(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return null
+}
+
+export function parseWitnessBzPayload(payload: unknown, source: string): WitnessBzReading | null {
+  const rows = Array.isArray(payload) ? payload : payload && typeof payload === 'object' ? [payload] : []
+  let best: { at: number; bz: number; observedAt: string; active: boolean } | null = null
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue
+    const record = row as Record<string, unknown>
+    const bz = finiteBz(record.bz_gsm ?? record.Bz ?? record.bz)
+    const stamp = record.time_tag ?? record.TimeStamp ?? record.timestamp
+    if (bz === null || typeof stamp !== 'string') continue
+    const at = parseNoaaUtc(stamp)
+    if (at === null) continue
+    const active = record.active === true
+    if (!best || at > best.at || (at === best.at && active && !best.active)) {
+      best = { at, bz, observedAt: new Date(at).toISOString(), active }
+    }
+  }
+  if (!best) return null
+  return { imfBz: best.bz, observedAt: best.observedAt, source }
+}
+
+async function defaultBzFetch(url: string): Promise<unknown> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+  if (!response.ok) throw new WitnessTelemetryUnavailable()
+  return response.json() as Promise<unknown>
+}
+
+async function fetchWitnessBz(): Promise<WitnessBzReading> {
+  const load = bzFetchImpl ?? defaultBzFetch
+  for (const url of [WITNESS_BZ_PRIMARY_URL, WITNESS_BZ_SUMMARY_URL]) {
+    try {
+      const parsed = parseWitnessBzPayload(await load(url), url)
+      if (parsed) return parsed
+    } catch {
+      // The other feed may still have a finite bz_gsm.
+    }
+  }
+  throw new WitnessTelemetryUnavailable()
+}
+
+async function resolveImfBz(data: SolarData): Promise<{ imfBz: number; observedAt: string; source?: string }> {
+  if (data.channelStatus?.wind === 'ok') {
+    const measured = data.solarWind?.bz
+    const observedAt = typeof data.observationTimes?.wind === 'string' ? formatNoaaUtc(data.observationTimes.wind) : null
+    if (typeof measured === 'number' && Number.isFinite(measured) && observedAt) {
+      return { imfBz: measured, observedAt }
+    }
+  }
+  const live = await fetchWitnessBz()
+  return { imfBz: live.imfBz, observedAt: live.observedAt, source: live.source }
+}
+
+async function readingFromSolar(data: SolarData): Promise<PhysicalSolarReading> {
   assertLiveChannels(data)
   const protonFlux = data.particles?.protons?.ge10
-  const imfBz = data.solarWind?.bz
   if (typeof protonFlux !== 'number' || !Number.isFinite(protonFlux)) throw new WitnessTelemetryUnavailable()
-  if (typeof imfBz !== 'number' || !Number.isFinite(imfBz)) throw new WitnessTelemetryUnavailable()
+  const xrayAt = bandStamp(data.observationTimes?.xray)
+  const kpAt = bandStamp(data.observationTimes?.kp)
+  const protonAt = bandStamp(data.observationTimes?.protons)
+  const bz = await resolveImfBz(data)
   const reading: PhysicalSolarReading = {
     kpIndex: data.kpIndex,
     xrayFlux: data.xray.long,
     xrayShort: data.xray.short,
     flareClass: resolveFlareClass(data.xray.long, data.xray.flareClass),
     protonFlux,
-    imfBz,
-    observedAt: observedAtFromNoaa(data),
+    imfBz: bz.imfBz,
+    observedAt: latestBandObservedAt([xrayAt, kpAt, protonAt, bz.observedAt]),
+    ...(bz.source ? { bzSource: bz.source, bzObservedAt: bz.observedAt } : {}),
   }
   assertReading(reading)
   return reading
@@ -547,8 +657,9 @@ async function loadReading(): Promise<PhysicalSolarReading> {
   }
   try {
     const data = await solarDataFetcher.fetchCurrentSolarData()
-    return readingFromSolar(data)
-  } catch {
+    return await readingFromSolar(data)
+  } catch (err) {
+    if (err instanceof WitnessTelemetryUnavailable) throw err
     throw new WitnessTelemetryUnavailable()
   }
 }
@@ -563,6 +674,8 @@ function frozenFromReading(telemetryWindow: string, reading: PhysicalSolarReadin
     flareClass: reading.flareClass,
     protonFlux: reading.protonFlux,
     imfBz: reading.imfBz,
+    ...(reading.bzSource ? { bzSource: reading.bzSource } : {}),
+    ...(reading.bzObservedAt ? { bzObservedAt: reading.bzObservedAt } : {}),
   }
 }
 
@@ -724,6 +837,11 @@ export function verifyWitnessReceipt(input: unknown): WitnessVerifyResult {
   if (!isFlareClass(values.flareClass) || !Number.isFinite(observedAtMs) || numbers.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
     return { httpStatus: 400, verified: false, reason: 'malformed', error: 'telemetry values are incomplete' }
   }
+  const bzSource = receipt.solarProvenance.bzSource
+  const bzObservedAt = receipt.solarProvenance.bzObservedAt
+  if ((bzSource !== undefined && typeof bzSource !== 'string') || (bzObservedAt !== undefined && typeof bzObservedAt !== 'string')) {
+    return { httpStatus: 400, verified: false, reason: 'malformed', error: 'telemetry values are incomplete' }
+  }
   const recomputed = snapshotHashFor({
     telemetryWindow: receipt.telemetryWindow,
     observedAt: receipt.solarProvenance.observedAt,
@@ -733,6 +851,8 @@ export function verifyWitnessReceipt(input: unknown): WitnessVerifyResult {
     flareClass: values.flareClass,
     protonFlux: values.protonFlux,
     imfBz: values.imfBz,
+    ...(typeof bzSource === 'string' ? { bzSource } : {}),
+    ...(typeof bzObservedAt === 'string' ? { bzObservedAt } : {}),
   })
   const windowMatchesObservation = telemetryWindowId(observedAtMs) === receipt.telemetryWindow
   if (!windowMatchesObservation || recomputed !== receipt.solarProvenance.snapshotHash || receipt.solarProvenance.telemetryWindow !== receipt.telemetryWindow) {
