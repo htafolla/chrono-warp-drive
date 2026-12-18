@@ -14,6 +14,9 @@ export const WITNESS_TRUST_DISCLOSURE =
 export const TELEMETRY_WINDOW_MS = 5 * 60 * 1000
 export const WITNESS_REDIS_KEY = 'dynamo:witness'
 export const WITNESS_WINDOW_PREFIX = 'witness:window:'
+export const WITNESS_WINDOW_TTL_SECONDS = 24 * 60 * 60
+export const WITNESS_WINDOW_CACHE_MAX = 512
+const REQUIRED_LIVE_CHANNELS = ['xray', 'kp', 'protons', 'wind'] as const
 const MAX_WITNESS_ENTRIES = 10_000
 const MAX_ACTION_CHARS = 16_000
 
@@ -46,9 +49,18 @@ const CLASS_BAND: Record<FlareClass, SolarStabilityBand> = {
 }
 
 export class WitnessInputError extends Error {
-  constructor(message: string) {
+  readonly code: string
+  constructor(message: string, code = 'bad_input') {
     super(message)
     this.name = 'WitnessInputError'
+    this.code = code
+  }
+}
+
+export class WitnessWindowRejected extends WitnessInputError {
+  constructor() {
+    super('telemetryWindow does not match the NOAA observation window', 'invalid_telemetry_window')
+    this.name = 'WitnessWindowRejected'
   }
 }
 
@@ -78,6 +90,7 @@ export interface PhysicalSolarReading {
 
 export interface FrozenTelemetry {
   telemetryWindow: string
+  observedAt: string
   kpIndex: number
   xrayFlux: number
   xrayShort: number
@@ -92,6 +105,7 @@ export interface WitnessSolarProvenance {
   transport: 'operator-attested-tls'
   signedBySource: false
   telemetryWindow: string
+  observedAt: string
   values: {
     kpIndex: number
     flareClass: FlareClass
@@ -196,7 +210,7 @@ interface WitnessRedis {
   multi(): RedisMulti
   lrange(key: string, start: number, stop: number): Promise<string[]>
   get?(key: string): Promise<string | null>
-  set?(key: string, value: string, mode?: string): Promise<string | null>
+  set?(key: string, value: string, ...args: Array<string | number>): Promise<string | null>
 }
 
 const windowCache = new Map<string, FrozenTelemetry>()
@@ -213,6 +227,25 @@ export function resetWitnessForTests(): void {
 
 export function setWitnessSolarForTests(sample: PhysicalSolarReading | null): void {
   injectedSample = sample
+}
+
+export function witnessWindowCacheSizeForTests(): number {
+  return windowCache.size
+}
+
+export function witnessWindowHasForTests(windowId: string): boolean {
+  return windowCache.has(windowId)
+}
+
+function rememberWindow(frozen: FrozenTelemetry): void {
+  const id = frozen.telemetryWindow
+  if (windowCache.has(id)) windowCache.delete(id)
+  while (windowCache.size >= WITNESS_WINDOW_CACHE_MAX) {
+    const oldest = windowCache.keys().next().value
+    if (oldest === undefined) break
+    windowCache.delete(oldest)
+  }
+  windowCache.set(id, frozen)
 }
 
 export function flareClassFromFlux(long: number): FlareClass {
@@ -336,6 +369,7 @@ function snapshotValues(frozen: FrozenTelemetry): WitnessSolarProvenance['values
 
 export function snapshotHashFor(frozen: FrozenTelemetry): string {
   return sha256Hex(canonicalJson({
+    observedAt: frozen.observedAt,
     telemetryWindow: frozen.telemetryWindow,
     values: snapshotValues(frozen),
   }))
@@ -348,6 +382,7 @@ function provenanceFor(frozen: FrozenTelemetry): WitnessSolarProvenance {
     transport: 'operator-attested-tls',
     signedBySource: false,
     telemetryWindow: frozen.telemetryWindow,
+    observedAt: frozen.observedAt,
     values: snapshotValues(frozen),
   }
 }
@@ -465,27 +500,41 @@ function resolveFlareClass(xrayFlux: number, explicit: string | undefined): Flar
   return fromFlux
 }
 
-function readingFromSolar(data: SolarData): PhysicalSolarReading {
+function assertLiveChannels(data: SolarData): void {
+  const status = data.channelStatus
+  if (!status) throw new WitnessTelemetryUnavailable()
+  for (const channel of REQUIRED_LIVE_CHANNELS) {
+    if (status[channel] !== 'ok') throw new WitnessTelemetryUnavailable()
+  }
+}
+
+function observedAtFromNoaa(data: SolarData): string {
   const times = data.observationTimes
-  const stamps = [times?.xray, times?.protons, times?.electrons, times?.mag, times?.wind, times?.kp, data.timestamp]
-  let observedAt = data.timestamp
+  const stamps = [times?.xray, times?.protons, times?.electrons, times?.mag, times?.wind, times?.kp]
   let best = Number.NEGATIVE_INFINITY
   for (const stamp of stamps) {
-    if (typeof stamp !== 'string') continue
+    if (typeof stamp !== 'string' || stamp.length === 0) continue
     const parsed = Date.parse(stamp)
-    if (Number.isFinite(parsed) && parsed > best) {
-      best = parsed
-      observedAt = new Date(parsed).toISOString()
-    }
+    if (Number.isFinite(parsed) && parsed > best) best = parsed
   }
+  if (!Number.isFinite(best)) throw new WitnessTelemetryUnavailable()
+  return new Date(best).toISOString()
+}
+
+function readingFromSolar(data: SolarData): PhysicalSolarReading {
+  assertLiveChannels(data)
+  const protonFlux = data.particles?.protons?.ge10
+  const imfBz = data.solarWind?.bz
+  if (typeof protonFlux !== 'number' || !Number.isFinite(protonFlux)) throw new WitnessTelemetryUnavailable()
+  if (typeof imfBz !== 'number' || !Number.isFinite(imfBz)) throw new WitnessTelemetryUnavailable()
   const reading: PhysicalSolarReading = {
     kpIndex: data.kpIndex,
     xrayFlux: data.xray.long,
     xrayShort: data.xray.short,
     flareClass: resolveFlareClass(data.xray.long, data.xray.flareClass),
-    protonFlux: data.particles?.protons?.ge10 ?? 0,
-    imfBz: data.solarWind?.bz ?? 0,
-    observedAt,
+    protonFlux,
+    imfBz,
+    observedAt: observedAtFromNoaa(data),
   }
   assertReading(reading)
   return reading
@@ -507,6 +556,7 @@ async function loadReading(): Promise<PhysicalSolarReading> {
 function frozenFromReading(telemetryWindow: string, reading: PhysicalSolarReading): FrozenTelemetry {
   return {
     telemetryWindow,
+    observedAt: reading.observedAt,
     kpIndex: reading.kpIndex,
     xrayFlux: reading.xrayFlux,
     xrayShort: reading.xrayShort,
@@ -520,6 +570,7 @@ function isFrozen(value: unknown): value is FrozenTelemetry {
   if (!value || typeof value !== 'object') return false
   const row = value as Partial<FrozenTelemetry>
   return typeof row.telemetryWindow === 'string'
+    && typeof row.observedAt === 'string'
     && typeof row.kpIndex === 'number'
     && typeof row.xrayFlux === 'number'
     && typeof row.xrayShort === 'number'
@@ -551,7 +602,7 @@ async function readFrozen(windowId: string): Promise<FrozenTelemetry | null> {
     if (!raw) return null
     const parsed: unknown = JSON.parse(raw)
     if (!isFrozen(parsed) || parsed.telemetryWindow !== windowId) return null
-    windowCache.set(windowId, parsed)
+    rememberWindow(parsed)
     return parsed
   } catch {
     return null
@@ -559,17 +610,21 @@ async function readFrozen(windowId: string): Promise<FrozenTelemetry | null> {
 }
 
 async function writeFrozen(frozen: FrozenTelemetry): Promise<void> {
-  windowCache.set(frozen.telemetryWindow, frozen)
+  rememberWindow(frozen)
   const client = await redisClient()
   if (!client || typeof client.set !== 'function') return
   try {
-    await client.set(`${WITNESS_WINDOW_PREFIX}${frozen.telemetryWindow}`, JSON.stringify(frozen), 'NX')
+    await client.set(
+      `${WITNESS_WINDOW_PREFIX}${frozen.telemetryWindow}`,
+      JSON.stringify(frozen),
+      'EX',
+      WITNESS_WINDOW_TTL_SECONDS,
+      'NX',
+    )
     const stored = typeof client.get === 'function' ? await client.get(`${WITNESS_WINDOW_PREFIX}${frozen.telemetryWindow}`) : null
     if (!stored) return
     const parsed: unknown = JSON.parse(stored)
-    if (isFrozen(parsed) && parsed.telemetryWindow === frozen.telemetryWindow) {
-      windowCache.set(frozen.telemetryWindow, parsed)
-    }
+    if (isFrozen(parsed) && parsed.telemetryWindow === frozen.telemetryWindow) rememberWindow(parsed)
   } catch {
     // The in-process window remains the binding for this process.
   }
@@ -592,8 +647,9 @@ export async function createWitness(input: Record<string, unknown>): Promise<Wit
   }
   const evaluatedAtMs = readEvaluatedAtMs(input)
   const reading = await loadReading()
+  const telemetryWindow = telemetryWindowId(Date.parse(reading.observedAt))
   const explicit = explicitWindow(input)
-  const telemetryWindow = explicit ?? telemetryWindowId(Date.parse(reading.observedAt))
+  if (explicit !== null && explicit !== telemetryWindow) throw new WitnessWindowRejected()
   const frozen = await freezeWindow(telemetryWindow, reading)
   const solarProvenance = provenanceFor(frozen)
   const receipt: WitnessReceipt = {
@@ -644,6 +700,7 @@ function isReceipt(value: unknown): value is WitnessReceipt {
     && row.alg === 'EdDSA'
     && !!provenance
     && typeof provenance.snapshotHash === 'string'
+    && typeof provenance.observedAt === 'string'
     && !!provenance.values
     && !!trust
     && trust.disclosure === WITNESS_TRUST_DISCLOSURE
@@ -662,12 +719,14 @@ export function verifyWitnessReceipt(input: unknown): WitnessVerifyResult {
     return { httpStatus: 200, verified: false, reason: 'tampered_action' }
   }
   const values = receipt.solarProvenance.values
+  const observedAtMs = Date.parse(receipt.solarProvenance.observedAt)
   const numbers = [values.kpIndex, values.xrayFlux, values.xrayShort, values.protonFlux, values.imfBz]
-  if (!isFlareClass(values.flareClass) || numbers.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
+  if (!isFlareClass(values.flareClass) || !Number.isFinite(observedAtMs) || numbers.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
     return { httpStatus: 400, verified: false, reason: 'malformed', error: 'telemetry values are incomplete' }
   }
   const recomputed = snapshotHashFor({
     telemetryWindow: receipt.telemetryWindow,
+    observedAt: receipt.solarProvenance.observedAt,
     kpIndex: values.kpIndex,
     xrayFlux: values.xrayFlux,
     xrayShort: values.xrayShort,
@@ -675,7 +734,8 @@ export function verifyWitnessReceipt(input: unknown): WitnessVerifyResult {
     protonFlux: values.protonFlux,
     imfBz: values.imfBz,
   })
-  if (recomputed !== receipt.solarProvenance.snapshotHash || receipt.solarProvenance.telemetryWindow !== receipt.telemetryWindow) {
+  const windowMatchesObservation = telemetryWindowId(observedAtMs) === receipt.telemetryWindow
+  if (!windowMatchesObservation || recomputed !== receipt.solarProvenance.snapshotHash || receipt.solarProvenance.telemetryWindow !== receipt.telemetryWindow) {
     return { httpStatus: 200, verified: false, reason: 'tampered_telemetry' }
   }
   const key = loadActiveKey()

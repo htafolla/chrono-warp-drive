@@ -1044,7 +1044,7 @@ Witness, not judge. Binds \`sha256(canonical_action)\` to one NOAA telemetry win
 
 Telemetry is an operator-attested TLS observation of NOAA SWPC. NOAA SWPC feeds are unsigned TLS. The receipt does not claim safety authority.
 
-- **Inputs**: \`proposal\` or \`structuredProposal\`, optional \`telemetryWindow\`, \`evaluatedAtMs\`, \`persistToChain\`, \`x402Payment\`
+- **Inputs**: \`proposal\` or \`action\` or \`structuredProposal\`, optional \`telemetryWindow\` (must match the server-derived NOAA window), \`evaluatedAtMs\`, \`persistToChain\`, \`x402Payment\`
 - **Outputs**: \`receipt\`, \`signature\`, \`keyId\`, \`solarStabilityBand\`, \`solarProvenance.snapshotHash\`
 - **Keys**: \`GET /.well-known/witness-keys.json\`
 - **Check**: \`POST /verify\` with \`{ receipt, signature }\`
@@ -1738,9 +1738,10 @@ const TOOL_DEFINITIONS = [
     inputSchema: {
       type: 'object',
       properties: {
-        proposal: { type: 'string', description: 'Action or proposal text (alternative to structuredProposal)' },
+        proposal: { type: 'string', description: 'Action or proposal text (alternative to action or structuredProposal)' },
+        action: { type: 'string', description: 'Alias of proposal. Canonical action text when proposal is omitted.' },
         structuredProposal: { type: 'object', description: 'Structured action with summary, intent, and source' },
-        telemetryWindow: { type: 'string', description: 'Telemetry window id. Same window freezes one physical snapshot.' },
+        telemetryWindow: { type: 'string', description: 'Optional check of the server-derived 5-minute NOAA observation window. Any other value is rejected. The server derives the window from the NOAA observation time.' },
         evaluatedAtMs: { type: 'number', description: 'Evaluation time in ms. Defaults to now and is bound into the receipt.' },
         timestamp: { type: 'number', description: 'Alias of evaluatedAtMs.' },
         persistToChain: { type: 'boolean', default: false, description: 'Record a paid witness entry. Operator Bearer key or x402 exact 0.01 USDC on Base. Not gated by a solar band.' },
@@ -1958,7 +1959,8 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
       if (args?.dryRun !== true) await recordWitnessEntry(result, false)
       return { success: true, ...result }
     } catch (err) {
-      if (err instanceof WitnessInputError || err instanceof WitnessSigningUnavailable || err instanceof WitnessTelemetryUnavailable) {
+      if (err instanceof WitnessInputError) return { success: false, error: err.message, code: err.code }
+      if (err instanceof WitnessSigningUnavailable || err instanceof WitnessTelemetryUnavailable) {
         return { success: false, error: err.message }
       }
       throw err

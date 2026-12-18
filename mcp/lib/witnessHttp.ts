@@ -36,9 +36,10 @@ function witnessDocs() {
     method: 'POST',
     url: `${HAMMER}/witness_with_solar`,
     parameters: {
-      proposal: { type: 'string', required: false, description: 'Action or proposal text. Alternative to structuredProposal.' },
+      proposal: { type: 'string', required: false, description: 'Action or proposal text. Alternative to action or structuredProposal.' },
+      action: { type: 'string', required: false, description: 'Alias of proposal. Canonical action text when proposal is omitted.' },
       structuredProposal: { type: 'object', required: false, description: 'Structured action with summary. Canonicalized before hashing.' },
-      telemetryWindow: { type: 'string', required: false, description: 'Telemetry window id. When omitted, derived from the NOAA observation time in 5-minute steps. The same window reuses one frozen snapshot.' },
+      telemetryWindow: { type: 'string', required: false, description: 'Optional check of the server-derived 5-minute NOAA observation window. A value that does not match that window is rejected. The server never adopts a caller-supplied window id.' },
       evaluatedAtMs: { type: 'number', required: false, description: 'Evaluation time in ms. Defaults to now. Bound into the receipt for downstream dedupe.' },
       persistToChain: { type: 'boolean', required: false, default: false, description: 'Record the receipt as a paid witness entry. Operator Bearer MCP_WRITE_API_KEY, or x402 exact USDC on Base at 0.01 USDC. Not gated by a solar band.' },
       x402Payment: { type: 'string', required: false, description: 'Base64 x402 v2 exact payment. Alternative to the PAYMENT-SIGNATURE header.' },
@@ -145,7 +146,7 @@ export function createWitnessRouter(): Hono {
       if (err instanceof WitnessTelemetryUnavailable) {
         return c.json({ success: false, error: err.message, code: 'telemetry_unavailable' }, 503)
       }
-      if (err instanceof WitnessInputError) return c.json({ success: false, error: err.message }, 400)
+      if (err instanceof WitnessInputError) return c.json({ success: false, error: err.message, code: err.code }, 400)
       throw err
     }
 
