@@ -358,7 +358,9 @@ export function canonicalActionFromInput(input: Record<string, unknown>): string
     const summary = normalizeActionText(extractProposalText(structured))
     const intent = typeof structured.intent === 'string' ? normalizeActionText(structured.intent) : ''
     const source = typeof structured.source === 'string' ? structured.source : ''
-    return canonicalJson({ intent, source, summary })
+    const canonical = canonicalJson({ intent, source, summary })
+    if (canonical.length > MAX_ACTION_CHARS) throw new WitnessInputError('proposal text is too long')
+    return canonical
   }
   const raw = input.proposal ?? input.action ?? input.canonicalAction
   if (typeof raw !== 'string') throw new WitnessInputError('proposal or structuredProposal is required')
@@ -479,6 +481,7 @@ function loadActiveKey(): ActiveKey | null {
   if (keyCache && keyCache.material === material && keyCache.keyIdEnv === keyIdEnv) return keyCache.key
   try {
     const privateKey = parseSigningMaterial(material)
+    if (privateKey.asymmetricKeyType !== 'ed25519') return null
     const publicKey = createPublicKey(privateKey)
     const exported: unknown = publicKey.export({ format: 'jwk' })
     const x = exported && typeof exported === 'object' && 'x' in exported ? (exported as { x?: unknown }).x : undefined
@@ -579,7 +582,8 @@ function finiteBz(value: unknown): number | null {
 
 export function parseWitnessBzPayload(payload: unknown, source: string): WitnessBzReading | null {
   const rows = Array.isArray(payload) ? payload : payload && typeof payload === 'object' ? [payload] : []
-  let best: { at: number; bz: number; observedAt: string; active: boolean } | null = null
+  let bestActive: { at: number; bz: number; observedAt: string } | null = null
+  let bestInactive: { at: number; bz: number; observedAt: string } | null = null
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue
     const record = row as Record<string, unknown>
@@ -588,11 +592,14 @@ export function parseWitnessBzPayload(payload: unknown, source: string): Witness
     if (bz === null || typeof stamp !== 'string') continue
     const at = parseNoaaUtc(stamp)
     if (at === null) continue
-    const active = record.active === true
-    if (!best || at > best.at || (at === best.at && active && !best.active)) {
-      best = { at, bz, observedAt: new Date(at).toISOString(), active }
+    const reading = { at, bz, observedAt: new Date(at).toISOString() }
+    if (record.active === true) {
+      if (!bestActive || at > bestActive.at) bestActive = reading
+    } else if (!bestInactive || at > bestInactive.at) {
+      bestInactive = reading
     }
   }
+  const best = bestActive ?? bestInactive
   if (!best) return null
   return { imfBz: best.bz, observedAt: best.observedAt, source }
 }
@@ -755,8 +762,11 @@ export async function createWitness(input: Record<string, unknown>): Promise<Wit
   const key = loadActiveKey()
   if (!key) throw new WitnessSigningUnavailable()
   const canonicalAction = canonicalActionFromInput(input)
-  if (canonicalAction.length === 0 || canonicalAction.length > MAX_ACTION_CHARS) {
+  if (canonicalAction.length === 0) {
     throw new WitnessInputError('proposal text cannot be empty')
+  }
+  if (canonicalAction.length > MAX_ACTION_CHARS) {
+    throw new WitnessInputError('proposal text is too long')
   }
   const evaluatedAtMs = readEvaluatedAtMs(input)
   const reading = await loadReading()
@@ -907,11 +917,13 @@ export async function recordWitnessEntry(result: WitnessResult, persisted: boole
 }
 
 export async function getWitnessHistory(n: number): Promise<WitnessHistoryEntry[]> {
-  const limit = Math.max(0, Math.min(n, 1000))
+  if (!Number.isFinite(n) || n <= 0) return []
+  const limit = Math.min(Math.floor(n), 1000)
+  if (limit <= 0) return []
   const client = await redisClient()
   if (client) {
     try {
-      const rows = await client.lrange(WITNESS_REDIS_KEY, 0, Math.max(0, limit - 1))
+      const rows = await client.lrange(WITNESS_REDIS_KEY, 0, limit - 1)
       const parsed = rows.flatMap((raw) => {
         try {
           const entry = JSON.parse(raw) as WitnessHistoryEntry

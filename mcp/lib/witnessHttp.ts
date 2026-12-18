@@ -41,9 +41,9 @@ function witnessDocs() {
       structuredProposal: { type: 'object', required: false, description: 'Structured action with summary. Canonicalized before hashing.' },
       telemetryWindow: { type: 'string', required: false, description: 'Optional check of the server-derived 5-minute NOAA observation window. A value that does not match that window is rejected. The server never adopts a caller-supplied window id.' },
       evaluatedAtMs: { type: 'number', required: false, description: 'Evaluation time in ms. Defaults to now. Bound into the receipt for downstream dedupe.' },
-      persistToChain: { type: 'boolean', required: false, default: false, description: 'Record the receipt as a paid witness entry. Operator Bearer MCP_WRITE_API_KEY, or x402 exact USDC on Base at 0.01 USDC. Not gated by a solar band.' },
+      persistToChain: { type: 'boolean', required: false, default: false, description: 'Record the receipt as a paid witness entry. Operator Bearer MCP_WRITE_API_KEY, or x402 exact USDC on Base at 0.01 USDC. Not gated by a solar band. Rejected with HTTP 400 when dryRun is also true, before any payment is settled.' },
       x402Payment: { type: 'string', required: false, description: 'Base64 x402 v2 exact payment. Alternative to the PAYMENT-SIGNATURE header.' },
-      dryRun: { type: 'boolean', required: false, default: false, description: 'Sign and return the receipt without writing the witness log.' },
+      dryRun: { type: 'boolean', required: false, default: false, description: 'Sign and return the receipt without writing the witness log. Cannot be combined with persistToChain.' },
     },
     trust: {
       disclosure: 'Telemetry is an operator-attested TLS observation of NOAA SWPC. NOAA SWPC feeds are unsigned TLS. This receipt records that observation and does not claim safety authority.',
@@ -92,7 +92,10 @@ export function createWitnessRouter(): Hono {
   })
 
   router.get('/witness_history', async (c: Context) => {
-    const n = Math.min(parseInt(c.req.query('n') || '100', 10) || 100, 1000)
+    const raw = c.req.query('n')
+    const parsed = raw === undefined || raw.trim() === '' ? 100 : Number.parseInt(raw, 10)
+    const requested = Number.isFinite(parsed) ? parsed : 100
+    const n = Math.min(requested, 1000)
     const entries = await getWitnessHistory(n)
     return c.json({ success: true, entries, count: entries.length })
   })
@@ -108,6 +111,13 @@ export function createWitnessRouter(): Hono {
   router.post('/witness_with_solar', async (c: Context) => {
     const body = await readJson(c)
     if (!body) return c.json({ success: false, error: 'invalid JSON' }, 400)
+    if (body.persistToChain === true && body.dryRun === true) {
+      return c.json({
+        success: false,
+        error: 'persistToChain and dryRun cannot both be true',
+        code: 'invalid_dry_run',
+      }, 400)
+    }
     const persist = body.persistToChain === true
     let payment: ExactPayment | null = null
     if (persist) {
