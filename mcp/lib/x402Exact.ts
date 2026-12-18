@@ -107,13 +107,17 @@ export interface PaymentRequiredChallenge {
 }
 
 /** x402 v2 PaymentRequired object. The HTTP form is also the PAYMENT-REQUIRED header, base64-encoded. */
-export function paymentRequiredChallenge(resourceUrl: string, error: string): PaymentRequiredChallenge {
+export function paymentRequiredChallenge(
+  resourceUrl: string,
+  error: string,
+  description = 'Persist a non-REJECT govern_with_solar verdict',
+): PaymentRequiredChallenge {
   return {
     x402Version: X402_VERSION,
     error,
     resource: {
       url: resourceUrl,
-      description: 'Persist a non-REJECT govern_with_solar verdict',
+      description,
       mimeType: 'application/json',
     },
     accepts: [exactUsdcRequirements()],

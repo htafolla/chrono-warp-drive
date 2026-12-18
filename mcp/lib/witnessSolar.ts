@@ -1,0 +1,749 @@
+// Phase 1 witness: record an operator-attested NOAA observation.
+// The band is a pure function of Kp, GOES X-ray flux/class, proton flux, and IMF Bz.
+// Proposal text never enters that function. Signing fails closed when no key is configured.
+
+import { createHash, createPrivateKey, createPublicKey, sign, verify, randomUUID, type KeyObject } from 'node:crypto'
+import { getRedisClient } from '../pubsub.js'
+import { solarDataFetcher, type SolarData } from './solarDataFetcher.js'
+import { extractProposalText, isStructuredProposal } from './structuredProposal.js'
+
+export const WITNESS_SCHEMA = 'witness-receipt-v1'
+export const WITNESS_TRUST_DISCLOSURE =
+  'Telemetry is an operator-attested TLS observation of NOAA SWPC. NOAA SWPC feeds are unsigned TLS. This receipt records that observation and does not claim safety authority.'
+
+export const TELEMETRY_WINDOW_MS = 5 * 60 * 1000
+export const WITNESS_REDIS_KEY = 'dynamo:witness'
+export const WITNESS_WINDOW_PREFIX = 'witness:window:'
+const MAX_WITNESS_ENTRIES = 10_000
+const MAX_ACTION_CHARS = 16_000
+
+export const SOLAR_BAND_THRESHOLDS = {
+  kp: { moderate: 3, active: 5, storm: 7 },
+  xrayFlux: { moderate: 1e-6, active: 1e-5, storm: 1e-4 },
+  protonFlux: { moderate: 10, active: 100, storm: 1000 },
+  imfBz: { moderate: -5, active: -10, storm: -20 },
+} as const
+
+export const SOLAR_STABILITY_BANDS = ['QUIET', 'MODERATE', 'ACTIVE', 'STORM'] as const
+export type SolarStabilityBand = (typeof SOLAR_STABILITY_BANDS)[number]
+
+export const FLARE_CLASSES = ['A', 'B', 'C', 'M', 'X'] as const
+export type FlareClass = (typeof FLARE_CLASSES)[number]
+
+const BAND_RANK: Record<SolarStabilityBand, number> = {
+  QUIET: 0,
+  MODERATE: 1,
+  ACTIVE: 2,
+  STORM: 3,
+}
+
+const CLASS_BAND: Record<FlareClass, SolarStabilityBand> = {
+  A: 'QUIET',
+  B: 'QUIET',
+  C: 'MODERATE',
+  M: 'ACTIVE',
+  X: 'STORM',
+}
+
+export class WitnessInputError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'WitnessInputError'
+  }
+}
+
+export class WitnessSigningUnavailable extends Error {
+  constructor() {
+    super('Witness signing key is not configured')
+    this.name = 'WitnessSigningUnavailable'
+  }
+}
+
+export class WitnessTelemetryUnavailable extends Error {
+  constructor() {
+    super('Solar telemetry unavailable')
+    this.name = 'WitnessTelemetryUnavailable'
+  }
+}
+
+export interface PhysicalSolarReading {
+  kpIndex: number
+  xrayFlux: number
+  xrayShort: number
+  flareClass: FlareClass
+  protonFlux: number
+  imfBz: number
+  observedAt: string
+}
+
+export interface FrozenTelemetry {
+  telemetryWindow: string
+  kpIndex: number
+  xrayFlux: number
+  xrayShort: number
+  flareClass: FlareClass
+  protonFlux: number
+  imfBz: number
+}
+
+export interface WitnessSolarProvenance {
+  snapshotHash: string
+  source: 'NOAA_SWPC'
+  transport: 'operator-attested-tls'
+  signedBySource: false
+  telemetryWindow: string
+  values: {
+    kpIndex: number
+    flareClass: FlareClass
+    xrayFlux: number
+    xrayShort: number
+    protonFlux: number
+    imfBz: number
+  }
+}
+
+export interface WitnessReceipt {
+  schema: typeof WITNESS_SCHEMA
+  kind: 'witness'
+  witnessId: string
+  evaluatedAtMs: number
+  evaluatedAt: string
+  canonicalAction: string
+  actionHash: string
+  telemetryWindow: string
+  solarStabilityBand: SolarStabilityBand
+  solarProvenance: WitnessSolarProvenance
+  trust: {
+    kind: 'operator-attested-tls-observation'
+    source: 'NOAA_SWPC'
+    signedFeed: false
+    safetyAuthority: false
+    disclosure: typeof WITNESS_TRUST_DISCLOSURE
+  }
+  keyId: string
+  alg: 'EdDSA'
+}
+
+export interface WitnessResult {
+  witness: true
+  receipt: WitnessReceipt
+  signature: string
+  keyId: string
+}
+
+export interface WitnessHistoryEntry {
+  kind: 'witness'
+  proposal: string
+  timestamp: string
+  evaluatedAtMs: number
+  witnessId: string
+  actionHash: string
+  telemetryWindow: string
+  solarStabilityBand: SolarStabilityBand
+  snapshotHash: string
+  trustDisclosure: string
+  keyId: string
+  signature: string
+  persisted: boolean
+  receipt: WitnessReceipt
+}
+
+export interface WitnessPublicJwk {
+  kty: 'OKP'
+  crv: 'Ed25519'
+  x: string
+  kid: string
+  use: 'sig'
+  alg: 'EdDSA'
+}
+
+export type WitnessVerifyResult =
+  | {
+      httpStatus: 200
+      verified: true
+      keyId: string
+      witnessId: string
+      actionHash: string
+      snapshotHash: string
+      solarStabilityBand: SolarStabilityBand
+    }
+  | {
+      httpStatus: 200
+      verified: false
+      reason: 'tampered_action' | 'tampered_telemetry' | 'bad_signature' | 'unknown_key'
+    }
+  | {
+      httpStatus: 400
+      verified: false
+      reason: 'malformed'
+      error: string
+    }
+
+interface ActiveKey {
+  privateKey: KeyObject
+  publicKey: KeyObject
+  keyId: string
+  publicJwk: WitnessPublicJwk
+}
+
+interface RedisMulti {
+  lpush(key: string, value: string): RedisMulti
+  ltrim(key: string, start: number, stop: number): RedisMulti
+  exec(): Promise<unknown>
+}
+
+interface WitnessRedis {
+  multi(): RedisMulti
+  lrange(key: string, start: number, stop: number): Promise<string[]>
+  get?(key: string): Promise<string | null>
+  set?(key: string, value: string, mode?: string): Promise<string | null>
+}
+
+const windowCache = new Map<string, FrozenTelemetry>()
+const memoryLog: WitnessHistoryEntry[] = []
+let keyCache: { material: string; keyIdEnv: string; key: ActiveKey } | null = null
+let injectedSample: PhysicalSolarReading | null = null
+
+export function resetWitnessForTests(): void {
+  windowCache.clear()
+  memoryLog.length = 0
+  keyCache = null
+  injectedSample = null
+}
+
+export function setWitnessSolarForTests(sample: PhysicalSolarReading | null): void {
+  injectedSample = sample
+}
+
+export function flareClassFromFlux(long: number): FlareClass {
+  if (long >= 1e-4) return 'X'
+  if (long >= 1e-5) return 'M'
+  if (long >= 1e-6) return 'C'
+  if (long >= 1e-7) return 'B'
+  return 'A'
+}
+
+function isFlareClass(value: string): value is FlareClass {
+  return (FLARE_CLASSES as readonly string[]).includes(value)
+}
+
+function bandAtLeast(value: number, moderate: number, active: number, storm: number): SolarStabilityBand {
+  if (value >= storm) return 'STORM'
+  if (value >= active) return 'ACTIVE'
+  if (value >= moderate) return 'MODERATE'
+  return 'QUIET'
+}
+
+function bandAtMost(value: number, moderate: number, active: number, storm: number): SolarStabilityBand {
+  if (value <= storm) return 'STORM'
+  if (value <= active) return 'ACTIVE'
+  if (value <= moderate) return 'MODERATE'
+  return 'QUIET'
+}
+
+function stronger(left: SolarStabilityBand, right: SolarStabilityBand): SolarStabilityBand {
+  return BAND_RANK[right] > BAND_RANK[left] ? right : left
+}
+
+/** Advisory physical band. Text, hashes, and clocks are not inputs. */
+export function classifySolarStabilityBand(reading: {
+  kpIndex: number
+  xrayFlux: number
+  flareClass?: FlareClass
+  protonFlux: number
+  imfBz: number
+}): SolarStabilityBand {
+  const kp = SOLAR_BAND_THRESHOLDS.kp
+  const flux = SOLAR_BAND_THRESHOLDS.xrayFlux
+  const proton = SOLAR_BAND_THRESHOLDS.protonFlux
+  const bz = SOLAR_BAND_THRESHOLDS.imfBz
+  let band = bandAtLeast(reading.kpIndex, kp.moderate, kp.active, kp.storm)
+  band = stronger(band, bandAtLeast(reading.xrayFlux, flux.moderate, flux.active, flux.storm))
+  if (reading.flareClass) band = stronger(band, CLASS_BAND[reading.flareClass])
+  band = stronger(band, bandAtLeast(reading.protonFlux, proton.moderate, proton.active, proton.storm))
+  band = stronger(band, bandAtMost(reading.imfBz, bz.moderate, bz.active, bz.storm))
+  return band
+}
+
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
+export function sha256Hex(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex')
+}
+
+export function normalizeActionText(text: string): string {
+  return text.normalize('NFC').trim().replace(/\s+/g, ' ')
+}
+
+export function canonicalActionFromInput(input: Record<string, unknown>): string {
+  const structured = input.structuredProposal
+  if (isStructuredProposal(structured)) {
+    const summary = normalizeActionText(extractProposalText(structured))
+    const intent = typeof structured.intent === 'string' ? normalizeActionText(structured.intent) : ''
+    const source = typeof structured.source === 'string' ? structured.source : ''
+    return canonicalJson({ intent, source, summary })
+  }
+  const raw = input.proposal ?? input.action ?? input.canonicalAction
+  if (typeof raw !== 'string') throw new WitnessInputError('proposal or structuredProposal is required')
+  const action = normalizeActionText(raw)
+  if (action.length === 0) throw new WitnessInputError('proposal text cannot be empty')
+  if (action.length > MAX_ACTION_CHARS) throw new WitnessInputError('proposal text is too long')
+  return action
+}
+
+export function telemetryWindowId(observedAtMs: number): string {
+  if (!Number.isFinite(observedAtMs)) throw new WitnessInputError('observation time is not a timestamp')
+  const start = Math.floor(observedAtMs / TELEMETRY_WINDOW_MS) * TELEMETRY_WINDOW_MS
+  return new Date(start).toISOString()
+}
+
+function explicitWindow(input: Record<string, unknown>): string | null {
+  const raw = input.telemetryWindow ?? input.telemetry_window
+  if (raw === undefined || raw === null || raw === '') return null
+  if (typeof raw !== 'string') throw new WitnessInputError('telemetryWindow must be a string')
+  const trimmed = raw.trim()
+  if (!/^[A-Za-z0-9:._+-]{1,80}$/.test(trimmed)) throw new WitnessInputError('telemetryWindow is malformed')
+  return trimmed
+}
+
+function readEvaluatedAtMs(input: Record<string, unknown>): number {
+  const raw = input.evaluatedAtMs ?? input.timestamp
+  if (raw === undefined || raw === null || raw === '') return Date.now()
+  const numeric = typeof raw === 'number' ? raw : typeof raw === 'string' && /^-?\d+$/.test(raw) ? Number(raw) : Number.NaN
+  if (!Number.isInteger(numeric) || numeric < Date.UTC(1990, 0, 1) || numeric > Date.now() + 24 * 60 * 60 * 1000) {
+    throw new WitnessInputError('evaluatedAtMs must be a millisecond timestamp')
+  }
+  return numeric
+}
+
+function snapshotValues(frozen: FrozenTelemetry): WitnessSolarProvenance['values'] {
+  return {
+    kpIndex: frozen.kpIndex,
+    flareClass: frozen.flareClass,
+    xrayFlux: frozen.xrayFlux,
+    xrayShort: frozen.xrayShort,
+    protonFlux: frozen.protonFlux,
+    imfBz: frozen.imfBz,
+  }
+}
+
+export function snapshotHashFor(frozen: FrozenTelemetry): string {
+  return sha256Hex(canonicalJson({
+    telemetryWindow: frozen.telemetryWindow,
+    values: snapshotValues(frozen),
+  }))
+}
+
+function provenanceFor(frozen: FrozenTelemetry): WitnessSolarProvenance {
+  return {
+    snapshotHash: snapshotHashFor(frozen),
+    source: 'NOAA_SWPC',
+    transport: 'operator-attested-tls',
+    signedBySource: false,
+    telemetryWindow: frozen.telemetryWindow,
+    values: snapshotValues(frozen),
+  }
+}
+
+function b64url(bytes: Buffer): string {
+  return bytes.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
+function b64urlDecode(value: string): Buffer | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null
+  const pad = value.length % 4 === 0 ? '' : '='.repeat(4 - (value.length % 4))
+  const buf = Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/') + pad, 'base64')
+  return buf.length > 0 ? buf : null
+}
+
+function thumbprint(x: string): string {
+  const canonical = `{"crv":"Ed25519","kty":"OKP","x":${JSON.stringify(x)}}`
+  return b64url(createHash('sha256').update(canonical, 'utf8').digest())
+}
+
+function configuredKeyId(): string | null {
+  const raw = process.env.WITNESS_KEY_ID
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(trimmed)) return null
+  return trimmed
+}
+
+function privateKeyFromSeed(seed: Buffer): KeyObject {
+  const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed])
+  return createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' })
+}
+
+function parseSigningMaterial(material: string): KeyObject {
+  const trimmed = material.trim()
+  if (trimmed.startsWith('{')) {
+    const parsed: unknown = JSON.parse(trimmed)
+    return createPrivateKey({ key: parsed as never, format: 'jwk' })
+  }
+  if (trimmed.includes('BEGIN')) return createPrivateKey(trimmed)
+  const hex = trimmed.replace(/^0x/i, '')
+  if (/^[0-9a-fA-F]{64}$/.test(hex)) return privateKeyFromSeed(Buffer.from(hex, 'hex'))
+  const decoded = Buffer.from(trimmed, 'base64')
+  if (decoded.length === 32) return privateKeyFromSeed(decoded)
+  throw new Error('unrecognized signing material')
+}
+
+function loadActiveKey(): ActiveKey | null {
+  const material = process.env.WITNESS_SIGNING_KEY
+  if (typeof material !== 'string' || material.trim() === '') return null
+  const keyIdEnv = process.env.WITNESS_KEY_ID ?? ''
+  if (keyCache && keyCache.material === material && keyCache.keyIdEnv === keyIdEnv) return keyCache.key
+  try {
+    const privateKey = parseSigningMaterial(material)
+    const publicKey = createPublicKey(privateKey)
+    const exported: unknown = publicKey.export({ format: 'jwk' })
+    const x = exported && typeof exported === 'object' && 'x' in exported ? (exported as { x?: unknown }).x : undefined
+    if (typeof x !== 'string' || x.length === 0) return null
+    const keyId = configuredKeyId() ?? thumbprint(x)
+    const key: ActiveKey = {
+      privateKey,
+      publicKey,
+      keyId,
+      publicJwk: { kty: 'OKP', crv: 'Ed25519', x, kid: keyId, use: 'sig', alg: 'EdDSA' },
+    }
+    keyCache = { material, keyIdEnv, key }
+    return key
+  } catch {
+    keyCache = null
+    return null
+  }
+}
+
+export function witnessJwks(): { keys: WitnessPublicJwk[] } {
+  const key = loadActiveKey()
+  if (!key) return { keys: [] }
+  return { keys: [key.publicJwk] }
+}
+
+function signReceipt(receipt: WitnessReceipt, key: ActiveKey): string {
+  const payload = Buffer.from(canonicalJson(receipt), 'utf8')
+  return b64url(sign(null, payload, key.privateKey))
+}
+
+function verifyDetached(receipt: WitnessReceipt, signature: string, key: ActiveKey): boolean {
+  const raw = b64urlDecode(signature)
+  if (!raw || raw.length !== 64) return false
+  const payload = Buffer.from(canonicalJson(receipt), 'utf8')
+  try {
+    return verify(null, payload, key.publicKey, raw)
+  } catch {
+    return false
+  }
+}
+
+function finiteIn(value: number, min: number, max: number): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+}
+
+function assertReading(reading: PhysicalSolarReading): void {
+  if (!finiteIn(reading.kpIndex, 0, 9)) throw new WitnessTelemetryUnavailable()
+  if (!finiteIn(reading.xrayFlux, 0, 1e-2)) throw new WitnessTelemetryUnavailable()
+  if (!finiteIn(reading.xrayShort, 0, 1e-2)) throw new WitnessTelemetryUnavailable()
+  if (!finiteIn(reading.protonFlux, 0, 1e12)) throw new WitnessTelemetryUnavailable()
+  if (!finiteIn(reading.imfBz, -500, 500)) throw new WitnessTelemetryUnavailable()
+  if (!isFlareClass(reading.flareClass)) throw new WitnessTelemetryUnavailable()
+  if (!Number.isFinite(Date.parse(reading.observedAt))) throw new WitnessTelemetryUnavailable()
+}
+
+function resolveFlareClass(xrayFlux: number, explicit: string | undefined): FlareClass {
+  const fromFlux = flareClassFromFlux(xrayFlux)
+  if (explicit && isFlareClass(explicit)) {
+    return stronger(CLASS_BAND[explicit], CLASS_BAND[fromFlux]) === CLASS_BAND[explicit] ? explicit : fromFlux
+  }
+  return fromFlux
+}
+
+function readingFromSolar(data: SolarData): PhysicalSolarReading {
+  const times = data.observationTimes
+  const stamps = [times?.xray, times?.protons, times?.electrons, times?.mag, times?.wind, times?.kp, data.timestamp]
+  let observedAt = data.timestamp
+  let best = Number.NEGATIVE_INFINITY
+  for (const stamp of stamps) {
+    if (typeof stamp !== 'string') continue
+    const parsed = Date.parse(stamp)
+    if (Number.isFinite(parsed) && parsed > best) {
+      best = parsed
+      observedAt = new Date(parsed).toISOString()
+    }
+  }
+  const reading: PhysicalSolarReading = {
+    kpIndex: data.kpIndex,
+    xrayFlux: data.xray.long,
+    xrayShort: data.xray.short,
+    flareClass: resolveFlareClass(data.xray.long, data.xray.flareClass),
+    protonFlux: data.particles?.protons?.ge10 ?? 0,
+    imfBz: data.solarWind?.bz ?? 0,
+    observedAt,
+  }
+  assertReading(reading)
+  return reading
+}
+
+async function loadReading(): Promise<PhysicalSolarReading> {
+  if (injectedSample) {
+    assertReading(injectedSample)
+    return injectedSample
+  }
+  try {
+    const data = await solarDataFetcher.fetchCurrentSolarData()
+    return readingFromSolar(data)
+  } catch {
+    throw new WitnessTelemetryUnavailable()
+  }
+}
+
+function frozenFromReading(telemetryWindow: string, reading: PhysicalSolarReading): FrozenTelemetry {
+  return {
+    telemetryWindow,
+    kpIndex: reading.kpIndex,
+    xrayFlux: reading.xrayFlux,
+    xrayShort: reading.xrayShort,
+    flareClass: reading.flareClass,
+    protonFlux: reading.protonFlux,
+    imfBz: reading.imfBz,
+  }
+}
+
+function isFrozen(value: unknown): value is FrozenTelemetry {
+  if (!value || typeof value !== 'object') return false
+  const row = value as Partial<FrozenTelemetry>
+  return typeof row.telemetryWindow === 'string'
+    && typeof row.kpIndex === 'number'
+    && typeof row.xrayFlux === 'number'
+    && typeof row.xrayShort === 'number'
+    && typeof row.flareClass === 'string'
+    && isFlareClass(row.flareClass)
+    && typeof row.protonFlux === 'number'
+    && typeof row.imfBz === 'number'
+}
+
+async function redisClient(): Promise<WitnessRedis | null> {
+  try {
+    const client: unknown = await getRedisClient()
+    if (!client || typeof client !== 'object') return null
+    const candidate = client as WitnessRedis
+    if (typeof candidate.multi !== 'function' || typeof candidate.lrange !== 'function') return null
+    return candidate
+  } catch {
+    return null
+  }
+}
+
+async function readFrozen(windowId: string): Promise<FrozenTelemetry | null> {
+  const cached = windowCache.get(windowId)
+  if (cached) return cached
+  const client = await redisClient()
+  if (!client || typeof client.get !== 'function') return null
+  try {
+    const raw = await client.get(`${WITNESS_WINDOW_PREFIX}${windowId}`)
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    if (!isFrozen(parsed) || parsed.telemetryWindow !== windowId) return null
+    windowCache.set(windowId, parsed)
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+async function writeFrozen(frozen: FrozenTelemetry): Promise<void> {
+  windowCache.set(frozen.telemetryWindow, frozen)
+  const client = await redisClient()
+  if (!client || typeof client.set !== 'function') return
+  try {
+    await client.set(`${WITNESS_WINDOW_PREFIX}${frozen.telemetryWindow}`, JSON.stringify(frozen), 'NX')
+    const stored = typeof client.get === 'function' ? await client.get(`${WITNESS_WINDOW_PREFIX}${frozen.telemetryWindow}`) : null
+    if (!stored) return
+    const parsed: unknown = JSON.parse(stored)
+    if (isFrozen(parsed) && parsed.telemetryWindow === frozen.telemetryWindow) {
+      windowCache.set(frozen.telemetryWindow, parsed)
+    }
+  } catch {
+    // The in-process window remains the binding for this process.
+  }
+}
+
+async function freezeWindow(windowId: string, reading: PhysicalSolarReading): Promise<FrozenTelemetry> {
+  const existing = await readFrozen(windowId)
+  if (existing) return existing
+  const frozen = frozenFromReading(windowId, reading)
+  await writeFrozen(frozen)
+  return windowCache.get(windowId) ?? frozen
+}
+
+export async function createWitness(input: Record<string, unknown>): Promise<WitnessResult> {
+  const key = loadActiveKey()
+  if (!key) throw new WitnessSigningUnavailable()
+  const canonicalAction = canonicalActionFromInput(input)
+  if (canonicalAction.length === 0 || canonicalAction.length > MAX_ACTION_CHARS) {
+    throw new WitnessInputError('proposal text cannot be empty')
+  }
+  const evaluatedAtMs = readEvaluatedAtMs(input)
+  const reading = await loadReading()
+  const explicit = explicitWindow(input)
+  const telemetryWindow = explicit ?? telemetryWindowId(Date.parse(reading.observedAt))
+  const frozen = await freezeWindow(telemetryWindow, reading)
+  const solarProvenance = provenanceFor(frozen)
+  const receipt: WitnessReceipt = {
+    schema: WITNESS_SCHEMA,
+    kind: 'witness',
+    witnessId: `wtn_${randomUUID()}`,
+    evaluatedAtMs,
+    evaluatedAt: new Date(evaluatedAtMs).toISOString(),
+    canonicalAction,
+    actionHash: sha256Hex(canonicalAction),
+    telemetryWindow: frozen.telemetryWindow,
+    solarStabilityBand: classifySolarStabilityBand(frozen),
+    solarProvenance,
+    trust: {
+      kind: 'operator-attested-tls-observation',
+      source: 'NOAA_SWPC',
+      signedFeed: false,
+      safetyAuthority: false,
+      disclosure: WITNESS_TRUST_DISCLOSURE,
+    },
+    keyId: key.keyId,
+    alg: 'EdDSA',
+  }
+  return {
+    witness: true,
+    receipt,
+    signature: signReceipt(receipt, key),
+    keyId: key.keyId,
+  }
+}
+
+function isReceipt(value: unknown): value is WitnessReceipt {
+  if (!value || typeof value !== 'object') return false
+  const row = value as Partial<WitnessReceipt>
+  const provenance = row.solarProvenance
+  const trust = row.trust
+  return row.schema === WITNESS_SCHEMA
+    && row.kind === 'witness'
+    && typeof row.witnessId === 'string'
+    && typeof row.evaluatedAtMs === 'number'
+    && typeof row.evaluatedAt === 'string'
+    && typeof row.canonicalAction === 'string'
+    && typeof row.actionHash === 'string'
+    && typeof row.telemetryWindow === 'string'
+    && typeof row.solarStabilityBand === 'string'
+    && (SOLAR_STABILITY_BANDS as readonly string[]).includes(row.solarStabilityBand)
+    && typeof row.keyId === 'string'
+    && row.alg === 'EdDSA'
+    && !!provenance
+    && typeof provenance.snapshotHash === 'string'
+    && !!provenance.values
+    && !!trust
+    && trust.disclosure === WITNESS_TRUST_DISCLOSURE
+    && trust.safetyAuthority === false
+    && trust.signedFeed === false
+}
+
+export function verifyWitnessReceipt(input: unknown): WitnessVerifyResult {
+  const body = input && typeof input === 'object' ? input as Record<string, unknown> : null
+  if (!body || !isReceipt(body.receipt) || typeof body.signature !== 'string' || body.signature.length === 0) {
+    return { httpStatus: 400, verified: false, reason: 'malformed', error: 'receipt and signature are required' }
+  }
+  const receipt = body.receipt
+  const presentedKey = typeof body.keyId === 'string' && body.keyId.length > 0 ? body.keyId : receipt.keyId
+  if (sha256Hex(receipt.canonicalAction) !== receipt.actionHash) {
+    return { httpStatus: 200, verified: false, reason: 'tampered_action' }
+  }
+  const values = receipt.solarProvenance.values
+  const numbers = [values.kpIndex, values.xrayFlux, values.xrayShort, values.protonFlux, values.imfBz]
+  if (!isFlareClass(values.flareClass) || numbers.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
+    return { httpStatus: 400, verified: false, reason: 'malformed', error: 'telemetry values are incomplete' }
+  }
+  const recomputed = snapshotHashFor({
+    telemetryWindow: receipt.telemetryWindow,
+    kpIndex: values.kpIndex,
+    xrayFlux: values.xrayFlux,
+    xrayShort: values.xrayShort,
+    flareClass: values.flareClass,
+    protonFlux: values.protonFlux,
+    imfBz: values.imfBz,
+  })
+  if (recomputed !== receipt.solarProvenance.snapshotHash || receipt.solarProvenance.telemetryWindow !== receipt.telemetryWindow) {
+    return { httpStatus: 200, verified: false, reason: 'tampered_telemetry' }
+  }
+  const key = loadActiveKey()
+  if (!key || presentedKey !== key.keyId || receipt.keyId !== key.keyId) {
+    return { httpStatus: 200, verified: false, reason: 'unknown_key' }
+  }
+  if (!verifyDetached(receipt, body.signature, key)) {
+    return { httpStatus: 200, verified: false, reason: 'bad_signature' }
+  }
+  return {
+    httpStatus: 200,
+    verified: true,
+    keyId: key.keyId,
+    witnessId: receipt.witnessId,
+    actionHash: receipt.actionHash,
+    snapshotHash: receipt.solarProvenance.snapshotHash,
+    solarStabilityBand: receipt.solarStabilityBand,
+  }
+}
+
+export async function recordWitnessEntry(result: WitnessResult, persisted: boolean): Promise<void> {
+  const entry: WitnessHistoryEntry = {
+    kind: 'witness',
+    proposal: result.receipt.canonicalAction,
+    timestamp: result.receipt.evaluatedAt,
+    evaluatedAtMs: result.receipt.evaluatedAtMs,
+    witnessId: result.receipt.witnessId,
+    actionHash: result.receipt.actionHash,
+    telemetryWindow: result.receipt.telemetryWindow,
+    solarStabilityBand: result.receipt.solarStabilityBand,
+    snapshotHash: result.receipt.solarProvenance.snapshotHash,
+    trustDisclosure: result.receipt.trust.disclosure,
+    keyId: result.keyId,
+    signature: result.signature,
+    persisted,
+    receipt: result.receipt,
+  }
+  memoryLog.unshift(entry)
+  if (memoryLog.length > MAX_WITNESS_ENTRIES) memoryLog.pop()
+  const client = await redisClient()
+  if (!client) return
+  try {
+    const raw = JSON.stringify(entry)
+    if (raw.includes('\n') || raw.includes('\r')) return
+    await client.multi().lpush(WITNESS_REDIS_KEY, raw).ltrim(WITNESS_REDIS_KEY, 0, MAX_WITNESS_ENTRIES - 1).exec()
+  } catch {
+    // The in-memory copy remains readable for this process.
+  }
+}
+
+export async function getWitnessHistory(n: number): Promise<WitnessHistoryEntry[]> {
+  const limit = Math.max(0, Math.min(n, 1000))
+  const client = await redisClient()
+  if (client) {
+    try {
+      const rows = await client.lrange(WITNESS_REDIS_KEY, 0, Math.max(0, limit - 1))
+      const parsed = rows.flatMap((raw) => {
+        try {
+          const entry = JSON.parse(raw) as WitnessHistoryEntry
+          return entry && entry.kind === 'witness' ? [entry] : []
+        } catch {
+          return []
+        }
+      })
+      if (parsed.length > 0) return parsed
+    } catch {
+      // Fall through to process memory.
+    }
+  }
+  return memoryLog.slice(0, limit)
+}

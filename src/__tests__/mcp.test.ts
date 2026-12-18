@@ -242,7 +242,7 @@ describe('MCP - GET endpoints', () => {
   it('GET / returns tool index', async () => {
     const json: any = await get('/')
     expect(json.name).toBe('blurrn-mcp')
-    expect(json.tools).toBe(20)
+    expect(json.tools).toBe(21)
     expect(json.endpoints.GET).toContain('/health')
     expect(json.endpoints.GET).toContain('/docs')
   })
@@ -250,7 +250,7 @@ describe('MCP - GET endpoints', () => {
   it('GET /health returns status', async () => {
     const json: any = await get('/health')
     expect(json.status).toBe('ok')
-    expect(json.tools).toBe(20)
+    expect(json.tools).toBe(21)
   })
 
   it('GET /list_isotopes returns isotopes', async () => {
@@ -439,7 +439,7 @@ describe('MCP - get_docs', () => {
     const json: any = await get('/get_docs')
     expect(json.success).toBe(true)
     expect(json.docs).toContain('# Dynamo MCP v4.8')
-    expect(json.toolCount).toBe(20)
+    expect(json.toolCount).toBe(21)
   })
 
   it('GET /get_docs?tool filters to specific tool', async () => {
@@ -452,7 +452,7 @@ describe('MCP - get_docs', () => {
     const json: any = await post('/get_docs', {})
     expect(json.success).toBe(true)
     expect(json.docs).toContain('# Dynamo MCP v4.8')
-    expect(json.toolCount).toBe(20)
+    expect(json.toolCount).toBe(21)
   })
 
   it('POST /get_docs with tool filter', async () => {
@@ -465,7 +465,7 @@ describe('MCP - get_docs', () => {
     const json: any = await get('/docs')
     expect(json.success).toBe(true)
     expect(json.docs).toContain('# Dynamo MCP v4.8')
-    expect(json.toolCount).toBe(20)
+    expect(json.toolCount).toBe(21)
     expect(json.glossaryTerms).toBeGreaterThan(0)
   })
 })
@@ -627,7 +627,7 @@ describe('MCP - JOSN-RPC docs tools via injected session', () => {
     const data = JSON.parse(messages[0])
     const text = JSON.parse(data.result.content[0].text)
     expect(text.docs).toContain('# Dynamo MCP v4.8')
-    expect(text.toolCount).toBe(20)
+    expect(text.toolCount).toBe(21)
 
     await unsub()
   })

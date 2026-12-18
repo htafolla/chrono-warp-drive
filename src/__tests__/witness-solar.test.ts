@@ -1,0 +1,576 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { privateKeyToAccount } from 'viem/accounts'
+import { app } from '../../mcp/index'
+import { solarDataFetcher, type SolarData } from '../../mcp/lib/solarDataFetcher.js'
+import { getHistory } from '../../mcp/lib/dynamoSolarGovernance.js'
+import {
+  classifySolarStabilityBand,
+  flareClassFromFlux,
+  resetWitnessForTests,
+  setWitnessSolarForTests,
+  SOLAR_BAND_THRESHOLDS,
+  telemetryWindowId,
+  WITNESS_TRUST_DISCLOSURE,
+  type FlareClass,
+  type PhysicalSolarReading,
+  type SolarStabilityBand,
+} from '../../mcp/lib/witnessSolar.js'
+import {
+  exactUsdcRequirements,
+  PERSIST_USDC_ATOMIC,
+  resetX402ForTests,
+  setX402SettlerForTests,
+  transferAuthorizationTypes,
+  usdcDomain,
+} from '../../mcp/lib/x402Exact.js'
+
+const { privateKey } = generateKeyPairSync('ed25519')
+const pem = privateKey.export({ format: 'pem', type: 'pkcs8' })
+if (typeof pem !== 'string') throw new Error('expected a PEM signing key')
+const privateJwk = privateKey.export({ format: 'jwk' })
+const KEY_ID = 'witness-test-key'
+const PAYER_KEY = `0x${'11'.repeat(32)}` as `0x${string}`
+const FACILITATOR_TX = `0x${'ab'.repeat(32)}` as `0x${string}`
+let paymentNonce = 0
+
+const QUIET: PhysicalSolarReading = {
+  kpIndex: 1,
+  xrayFlux: 1e-8,
+  xrayShort: 1e-9,
+  flareClass: 'A',
+  protonFlux: 0.4,
+  imfBz: 2,
+  observedAt: '2026-12-14T17:17:00.000Z',
+}
+
+const STORM: PhysicalSolarReading = {
+  kpIndex: 9,
+  xrayFlux: 2e-4,
+  xrayShort: 3e-5,
+  flareClass: 'X',
+  protonFlux: 5000,
+  imfBz: -30,
+  observedAt: '2026-12-14T17:17:00.000Z',
+}
+
+function quietShift(patch: Partial<PhysicalSolarReading>): {
+  kpIndex: number
+  xrayFlux: number
+  protonFlux: number
+  imfBz: number
+  flareClass?: FlareClass
+} {
+  return {
+    kpIndex: patch.kpIndex ?? 1,
+    xrayFlux: patch.xrayFlux ?? 1e-8,
+    protonFlux: patch.protonFlux ?? 0.4,
+    imfBz: patch.imfBz ?? 2,
+    ...(patch.flareClass ? { flareClass: patch.flareClass } : {}),
+  }
+}
+
+async function post(path: string, body: unknown, headers: Record<string, string> = {}) {
+  const res = await app.request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  })
+  const json: unknown = await res.json()
+  return { status: res.status, json, headers: res.headers }
+}
+
+async function exactPaymentHeader(): Promise<string> {
+  paymentNonce += 1
+  const account = privateKeyToAccount(PAYER_KEY)
+  const now = Math.floor(Date.now() / 1000)
+  const nonce = `0x${paymentNonce.toString(16).padStart(64, '0')}` as `0x${string}`
+  const authorization = {
+    from: account.address,
+    to: exactUsdcRequirements().payTo,
+    value: PERSIST_USDC_ATOMIC.toString(),
+    validAfter: '0',
+    validBefore: String(now + 30),
+    nonce,
+  }
+  const signature = await account.signTypedData({
+    domain: usdcDomain(),
+    types: transferAuthorizationTypes,
+    primaryType: 'TransferWithAuthorization',
+    message: {
+      from: authorization.from,
+      to: authorization.to,
+      value: BigInt(authorization.value),
+      validAfter: 0n,
+      validBefore: BigInt(authorization.validBefore),
+      nonce,
+    },
+  })
+  return Buffer.from(JSON.stringify({
+    x402Version: 2,
+    accepted: exactUsdcRequirements(),
+    payload: { signature, authorization },
+  }), 'utf8').toString('base64')
+}
+
+function keysOf(value: unknown, found = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) keysOf(item, found)
+    return found
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      found.add(key)
+      keysOf(item, found)
+    }
+  }
+  return found
+}
+
+interface WitnessBody {
+  success?: boolean
+  error?: string
+  code?: string
+  witness?: boolean
+  signature?: string
+  keyId?: string
+  receipt?: {
+    witnessId?: string
+    canonicalAction?: string
+    actionHash?: string
+    telemetryWindow?: string
+    solarStabilityBand?: string
+    evaluatedAtMs?: number
+    keyId?: string
+    trust?: { disclosure?: string; safetyAuthority?: boolean; signedFeed?: boolean }
+    solarProvenance?: { snapshotHash?: string; values?: { kpIndex?: number } }
+  }
+  persistence?: { verdictGate?: string; via?: string; amountAtomic?: string; settleTransaction?: string }
+  verified?: boolean
+  reason?: string
+  keys?: Array<Record<string, string>>
+}
+
+beforeEach(() => {
+  process.env.WITNESS_SIGNING_KEY = pem
+  process.env.WITNESS_KEY_ID = KEY_ID
+  resetWitnessForTests()
+  resetX402ForTests()
+  setWitnessSolarForTests(QUIET)
+})
+
+afterEach(() => {
+  delete process.env.WITNESS_SIGNING_KEY
+  delete process.env.WITNESS_KEY_ID
+  delete process.env.MCP_WRITE_API_KEY
+  resetWitnessForTests()
+  resetX402ForTests()
+  setX402SettlerForTests(null)
+  vi.restoreAllMocks()
+})
+
+describe('physical solar-stability band', () => {
+  it('classifies Kp, flare flux, proton flux, and southward Bz at each boundary', () => {
+    const kp = SOLAR_BAND_THRESHOLDS.kp
+    const flux = SOLAR_BAND_THRESHOLDS.xrayFlux
+    const proton = SOLAR_BAND_THRESHOLDS.protonFlux
+    const bz = SOLAR_BAND_THRESHOLDS.imfBz
+    const cases: Array<[Partial<PhysicalSolarReading>, SolarStabilityBand]> = [
+      [{ kpIndex: kp.moderate - 0.001 }, 'QUIET'],
+      [{ kpIndex: kp.moderate }, 'MODERATE'],
+      [{ kpIndex: kp.active - 0.001 }, 'MODERATE'],
+      [{ kpIndex: kp.active }, 'ACTIVE'],
+      [{ kpIndex: kp.storm - 0.001 }, 'ACTIVE'],
+      [{ kpIndex: kp.storm }, 'STORM'],
+      [{ kpIndex: 9 }, 'STORM'],
+      [{ xrayFlux: flux.moderate / 10 }, 'QUIET'],
+      [{ xrayFlux: flux.moderate }, 'MODERATE'],
+      [{ xrayFlux: flux.active * 0.999 }, 'MODERATE'],
+      [{ xrayFlux: flux.active }, 'ACTIVE'],
+      [{ xrayFlux: flux.storm * 0.999 }, 'ACTIVE'],
+      [{ xrayFlux: flux.storm }, 'STORM'],
+      [{ flareClass: 'A' }, 'QUIET'],
+      [{ flareClass: 'B' }, 'QUIET'],
+      [{ flareClass: 'C' }, 'MODERATE'],
+      [{ flareClass: 'M' }, 'ACTIVE'],
+      [{ flareClass: 'X' }, 'STORM'],
+      [{ protonFlux: proton.moderate - 0.001 }, 'QUIET'],
+      [{ protonFlux: proton.moderate }, 'MODERATE'],
+      [{ protonFlux: proton.active - 0.001 }, 'MODERATE'],
+      [{ protonFlux: proton.active }, 'ACTIVE'],
+      [{ protonFlux: proton.storm - 0.001 }, 'ACTIVE'],
+      [{ protonFlux: proton.storm }, 'STORM'],
+      [{ imfBz: bz.moderate + 0.001 }, 'QUIET'],
+      [{ imfBz: bz.moderate }, 'MODERATE'],
+      [{ imfBz: bz.active + 0.001 }, 'MODERATE'],
+      [{ imfBz: bz.active }, 'ACTIVE'],
+      [{ imfBz: bz.storm + 0.001 }, 'ACTIVE'],
+      [{ imfBz: bz.storm }, 'STORM'],
+    ]
+    for (const [patch, band] of cases) {
+      expect(classifySolarStabilityBand(quietShift(patch)), JSON.stringify(patch)).toBe(band)
+    }
+  })
+
+  it('keeps the stronger physical channel and ignores proposal text', () => {
+    const stormBz = classifySolarStabilityBand(quietShift({ imfBz: -20 }))
+    expect(stormBz).toBe('STORM')
+    expect(classifySolarStabilityBand(quietShift({}))).toBe('QUIET')
+    expect(flareClassFromFlux(1e-4)).toBe('X')
+    expect(flareClassFromFlux(1e-6)).toBe('C')
+    const texts = ['a quiet picnic', 'REJECT the entire observatory', 'zzzzzzzzzzzz different prompt']
+    const bands = texts.map(() => classifySolarStabilityBand(quietShift({ kpIndex: 4 })))
+    expect(new Set(bands)).toEqual(new Set<SolarStabilityBand>(['MODERATE']))
+  })
+
+  it('floors an observation into a 5-minute telemetry window', () => {
+    expect(telemetryWindowId(Date.parse('2026-12-14T17:17:00.000Z'))).toBe('2026-12-14T17:15:00.000Z')
+    expect(telemetryWindowId(Date.parse('2026-12-14T17:20:00.000Z'))).toBe('2026-12-14T17:20:00.000Z')
+  })
+
+  it('does not hash proposal text or wrap measurements', () => {
+    const source = [
+      readFileSync('mcp/lib/witnessSolar.ts', 'utf8'),
+      readFileSync('mcp/lib/witnessHttp.ts', 'utf8'),
+    ].join('\n')
+    expect(source).not.toMatch(/fnvHash/)
+    expect(source).not.toMatch(/16777619/)
+    expect(source).not.toMatch(/1e6/)
+    expect(source).not.toMatch(/trinitariumHarmPotential/)
+    expect(source).not.toMatch(/\bREJECT\b/)
+    expect(source).not.toMatch(/\bPASS\b/)
+    expect(source).not.toMatch(/NEEDS_REVISION/)
+    expect(source).not.toContain('solarGovernanceIntegration')
+  })
+})
+
+describe('witness_with_solar receipt', () => {
+  it('signs a receipt, publishes an Ed25519 JWKS, and verifies it', async () => {
+    const witnessed = await post('/witness_with_solar', {
+      proposal: 'Hold the flare window open',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect(witnessed.status).toBe(200)
+    const body = witnessed.json as WitnessBody
+    expect(body.witness).toBe(true)
+    expect(body.keyId).toBe(KEY_ID)
+    expect(body.receipt?.trust?.disclosure).toBe(WITNESS_TRUST_DISCLOSURE)
+    expect(body.receipt?.trust?.safetyAuthority).toBe(false)
+    expect(body.receipt?.trust?.signedFeed).toBe(false)
+    expect(body.receipt?.solarStabilityBand).toBe('QUIET')
+    expect(body.receipt?.solarProvenance?.snapshotHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(body.receipt?.actionHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(body.signature).toBeTruthy()
+
+    const names = keysOf(body)
+    expect(names.has('recommendation')).toBe(false)
+    expect(names.has('trinitariumHarmPotential')).toBe(false)
+    expect(names.has('concerns')).toBe(false)
+    expect(JSON.stringify(body)).not.toMatch(/\b(PASS|NEEDS_REVISION|REJECT)\b/)
+    expect(JSON.stringify(body)).not.toContain(pem)
+
+    const jwksRes = await app.request('/.well-known/witness-keys.json')
+    expect(jwksRes.status).toBe(200)
+    const jwks = await jwksRes.json() as WitnessBody
+    expect(jwks.keys).toHaveLength(1)
+    expect(jwks.keys?.[0]).toMatchObject({
+      kty: 'OKP',
+      crv: 'Ed25519',
+      kid: KEY_ID,
+      use: 'sig',
+      alg: 'EdDSA',
+    })
+    expect(jwks.keys?.[0]?.x).toMatch(/^[A-Za-z0-9_-]+$/)
+    expect(jwks.keys?.[0]?.d).toBeUndefined()
+
+    const verified = await post('/verify', { receipt: body.receipt, signature: body.signature })
+    expect(verified.status).toBe(200)
+    expect((verified.json as WitnessBody).verified).toBe(true)
+  })
+
+  it('rejects a tampered action, tampered telemetry, a bad signature, an unknown key, and malformed input', async () => {
+    const witnessed = await post('/witness_with_solar', {
+      proposal: 'Hold the flare window open',
+      telemetryWindow: 'window-verify-1',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    const body = witnessed.json as WitnessBody
+    const receipt = body.receipt
+    if (!receipt) throw new Error('missing receipt')
+
+    const tamperedAction = { ...receipt, canonicalAction: 'Hold the flare window shut' }
+    const action = await post('/verify', { receipt: tamperedAction, signature: body.signature })
+    expect(action.status).toBe(200)
+    expect((action.json as WitnessBody).verified).toBe(false)
+    expect((action.json as WitnessBody).reason).toBe('tampered_action')
+
+    const tamperedTelemetry = {
+      ...receipt,
+      solarProvenance: {
+        ...receipt.solarProvenance,
+        values: { ...receipt.solarProvenance?.values, kpIndex: 9 },
+      },
+    }
+    const telemetry = await post('/verify', { receipt: tamperedTelemetry, signature: body.signature })
+    expect((telemetry.json as WitnessBody).verified).toBe(false)
+    expect((telemetry.json as WitnessBody).reason).toBe('tampered_telemetry')
+
+    const signatureChars = (body.signature ?? '').split('')
+    signatureChars[8] = signatureChars[8] === 'A' ? 'B' : 'A'
+    const badSignature = signatureChars.join('')
+    const signature = await post('/verify', { receipt, signature: badSignature })
+    expect((signature.json as WitnessBody).verified).toBe(false)
+    expect((signature.json as WitnessBody).reason).toBe('bad_signature')
+
+    const unknown = await post('/verify', {
+      receipt: { ...receipt, keyId: 'missing-key' },
+      signature: body.signature,
+      keyId: 'missing-key',
+    })
+    expect((unknown.json as WitnessBody).verified).toBe(false)
+    expect((unknown.json as WitnessBody).reason).toBe('unknown_key')
+
+    const malformed = await post('/verify', { receipt: { kind: 'witness' } })
+    expect(malformed.status).toBe(400)
+    expect((malformed.json as WitnessBody).reason).toBe('malformed')
+  })
+
+  it('repeats the same band and snapshot for one window, including a reworded action', async () => {
+    const evaluatedAtMs = Date.now() - 5000
+    const first = await post('/witness_with_solar', {
+      proposal: 'Hold the flare window open',
+      telemetryWindow: 'window-repeat-1',
+      evaluatedAtMs,
+    })
+    const second = await post('/witness_with_solar', {
+      proposal: 'Hold   the\tflare window open',
+      telemetryWindow: 'window-repeat-1',
+      evaluatedAtMs,
+    })
+    const third = await post('/witness_with_solar', {
+      proposal: 'Completely different wording about parking orbits',
+      telemetryWindow: 'window-repeat-1',
+      evaluatedAtMs,
+    })
+    const a = first.json as WitnessBody
+    const b = second.json as WitnessBody
+    const c = third.json as WitnessBody
+    expect(a.receipt?.solarStabilityBand).toBe('QUIET')
+    expect(b.receipt?.solarStabilityBand).toBe(a.receipt?.solarStabilityBand)
+    expect(c.receipt?.solarStabilityBand).toBe(a.receipt?.solarStabilityBand)
+    expect(b.receipt?.solarProvenance?.snapshotHash).toBe(a.receipt?.solarProvenance?.snapshotHash)
+    expect(c.receipt?.solarProvenance?.snapshotHash).toBe(a.receipt?.solarProvenance?.snapshotHash)
+    expect(b.receipt?.telemetryWindow).toBe('window-repeat-1')
+    expect(b.receipt?.actionHash).toBe(a.receipt?.actionHash)
+    expect(c.receipt?.actionHash).not.toBe(a.receipt?.actionHash)
+    expect(b.receipt?.witnessId).not.toBe(a.receipt?.witnessId)
+    expect(b.receipt?.evaluatedAtMs).toBe(evaluatedAtMs)
+
+    setWitnessSolarForTests(STORM)
+    const frozen = await post('/witness_with_solar', {
+      proposal: 'A later retry in the same window',
+      telemetryWindow: 'window-repeat-1',
+      evaluatedAtMs,
+    })
+    const frozenBody = frozen.json as WitnessBody
+    expect(frozenBody.receipt?.solarStabilityBand).toBe('QUIET')
+    expect(frozenBody.receipt?.solarProvenance?.snapshotHash).toBe(a.receipt?.solarProvenance?.snapshotHash)
+  })
+
+  it('derives the telemetry window from the observation and keeps that snapshot', async () => {
+    const witnessed = await post('/witness_with_solar', {
+      proposal: 'Watch the same five minutes',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    const body = witnessed.json as WitnessBody
+    expect(body.receipt?.telemetryWindow).toBe('2026-12-14T17:15:00.000Z')
+    const again = await post('/witness_with_solar', {
+      proposal: 'Watch the same five minutes again',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect((again.json as WitnessBody).receipt?.solarProvenance?.snapshotHash).toBe(body.receipt?.solarProvenance?.snapshotHash)
+    expect((again.json as WitnessBody).receipt?.solarStabilityBand).toBe('QUIET')
+  })
+
+  it('accepts a hex seed and a JWK without printing the private key', async () => {
+    process.env.WITNESS_SIGNING_KEY = randomBytes(32).toString('hex')
+    delete process.env.WITNESS_KEY_ID
+    resetWitnessForTests()
+    setWitnessSolarForTests(QUIET)
+    const hexSigned = await post('/witness_with_solar', {
+      proposal: 'Sign with a hex seed',
+      telemetryWindow: 'window-hex-1',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect(hexSigned.status).toBe(200)
+    const hexBody = hexSigned.json as WitnessBody
+    expect(hexBody.keyId).toMatch(/^[A-Za-z0-9_-]+$/)
+    expect(JSON.stringify(hexBody)).not.toContain(process.env.WITNESS_SIGNING_KEY)
+    const hexVerify = await post('/verify', { receipt: hexBody.receipt, signature: hexBody.signature })
+    expect((hexVerify.json as WitnessBody).verified).toBe(true)
+
+    process.env.WITNESS_SIGNING_KEY = JSON.stringify(privateJwk)
+    resetWitnessForTests()
+    setWitnessSolarForTests(QUIET)
+    const jwkSigned = await post('/witness_with_solar', {
+      proposal: 'Sign with a JWK',
+      telemetryWindow: 'window-jwk-1',
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect(jwkSigned.status).toBe(200)
+    expect(JSON.stringify(jwkSigned.json)).not.toContain('"d"')
+    const jwkVerify = await post('/verify', {
+      receipt: (jwkSigned.json as WitnessBody).receipt,
+      signature: (jwkSigned.json as WitnessBody).signature,
+    })
+    expect((jwkVerify.json as WitnessBody).verified).toBe(true)
+  })
+
+  it('fails closed when the signing key is missing and leaves health and govern intact', async () => {
+    delete process.env.WITNESS_SIGNING_KEY
+    resetWitnessForTests()
+    const health = await app.request('/health')
+    expect(health.status).toBe(200)
+    const healthBody = await health.json() as { status?: string }
+    expect(healthBody.status).toBe('ok')
+    const jwks = await (await app.request('/.well-known/witness-keys.json')).json() as WitnessBody
+    expect(jwks.keys).toEqual([])
+    const missing = await post('/witness_with_solar', { proposal: 'No key is configured' })
+    expect(missing.status).toBe(503)
+    expect((missing.json as WitnessBody).code).toBe('signing_key_missing')
+    expect(JSON.stringify(missing.json)).not.toContain('BEGIN')
+
+    const solar = {
+      timestamp: '2026-12-14T17:17:00.000Z',
+      source: 'NOAA_SWPC' as const,
+      xray: { short: 1e-8, long: 1e-8, hardnessRatio: 1, flareClass: 'A' as const },
+      particles: {
+        protons: { ge1: 0, ge5: 0, ge10: 0.2, ge30: 0, ge50: 0, ge100: 0 },
+        electrons: { ge2MeV: 0 },
+        spectralIndex: 2,
+      },
+      magnetometer: { hp: 1, he: 1, hn: 1, total: 1, perturbation: 1 },
+      solarWind: { speed: 400, density: 3, temperature: 1e5, bz: 1, bt: 4 },
+      kpIndex: 1,
+      activityLevel: 'quiet' as const,
+      channelStatus: { xray: 'ok' as const, protons: 'ok' as const, electrons: 'ok' as const, mag: 'ok' as const, wind: 'ok' as const, kp: 'ok' as const },
+      observationTimes: { xray: QUIET.observedAt, protons: null, electrons: null, mag: null, wind: null, kp: QUIET.observedAt },
+    } satisfies SolarData
+    vi.spyOn(solarDataFetcher, 'fetchCurrentSolarData').mockResolvedValue(solar)
+    const governed = await post('/govern_with_solar', {
+      proposal: 'Existing governance still judges this proposal',
+      sunNeuralEmbedding: [0.2],
+      dryRun: true,
+    })
+    expect(governed.status).toBe(200)
+    const decision = governed.json as { recommendation?: string }
+    expect(['PASS', 'NEEDS_REVISION', 'REJECT']).toContain(decision.recommendation)
+  })
+})
+
+describe('witness persistence', () => {
+  it('settles x402 for a storm window and never consults a safety verdict', async () => {
+    setWitnessSolarForTests(STORM)
+    let settlements = 0
+    setX402SettlerForTests(async () => {
+      settlements += 1
+      return { ok: true, transaction: FACILITATOR_TX }
+    })
+    const unpaid = await post('/witness_with_solar', {
+      proposal: 'Persist the storm observation',
+      telemetryWindow: 'window-storm-pay',
+      persistToChain: true,
+      evaluatedAtMs: Date.now() - 1000,
+    })
+    expect(unpaid.status).toBe(402)
+    expect((unpaid.json as { accepts?: Array<{ amount?: string }> }).accepts?.[0]?.amount).toBe('10000')
+    expect(settlements).toBe(0)
+
+    const header = await exactPaymentHeader()
+    const paid = await post('/witness_with_solar', {
+      proposal: 'Persist the storm observation',
+      telemetryWindow: 'window-storm-pay',
+      persistToChain: true,
+      evaluatedAtMs: Date.now() - 1000,
+    }, { 'payment-signature': header })
+    expect(paid.status).toBe(200)
+    const body = paid.json as WitnessBody
+    expect(body.receipt?.solarStabilityBand).toBe('STORM')
+    expect(body.persistence?.verdictGate).toBe('none')
+    expect(body.persistence?.via).toBe('x402')
+    expect(body.persistence?.amountAtomic).toBe('10000')
+    expect(body.persistence?.settleTransaction).toBe(FACILITATOR_TX)
+    expect(settlements).toBe(1)
+    expect(JSON.stringify(body)).not.toMatch(/\b(PASS|NEEDS_REVISION|REJECT)\b/)
+    expect(JSON.stringify(body)).not.toContain(header)
+
+    const log = await (await app.request('/witness_history?n=10')).json() as { entries?: Array<{ witnessId?: string; persisted?: boolean; kind?: string }> }
+    expect(log.entries?.some((entry) => entry.witnessId === body.receipt?.witnessId && entry.persisted === true && entry.kind === 'witness')).toBe(true)
+    const history = await getHistory(20)
+    expect(JSON.stringify(history)).not.toContain(body.receipt?.witnessId)
+  })
+
+  it('does not settle when the signing key is missing', async () => {
+    delete process.env.WITNESS_SIGNING_KEY
+    resetWitnessForTests()
+    setWitnessSolarForTests(STORM)
+    let settlements = 0
+    setX402SettlerForTests(async () => {
+      settlements += 1
+      return { ok: true, transaction: FACILITATOR_TX }
+    })
+    const header = await exactPaymentHeader()
+    const denied = await post('/witness_with_solar', {
+      proposal: 'Cannot sign this storm observation',
+      persistToChain: true,
+    }, { 'payment-signature': header })
+    expect(denied.status).toBe(503)
+    expect(settlements).toBe(0)
+  })
+
+  it('records an operator-paid witness without a settler call', async () => {
+    process.env.MCP_WRITE_API_KEY = 'witness-operator-key'
+    let settlements = 0
+    setX402SettlerForTests(async () => {
+      settlements += 1
+      return { ok: true, transaction: FACILITATOR_TX }
+    })
+    const paid = await post('/witness_with_solar', {
+      proposal: 'Operator records the observation',
+      telemetryWindow: 'window-operator-1',
+      persistToChain: true,
+      evaluatedAtMs: Date.now() - 1000,
+    }, { authorization: 'Bearer witness-operator-key' })
+    expect(paid.status).toBe(200)
+    expect((paid.json as WitnessBody).persistence?.via).toBe('operator')
+    expect(settlements).toBe(0)
+  })
+
+  it('is callable as an MCP tool', async () => {
+    const res = await app.request('/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: {
+          name: 'witness_with_solar',
+          arguments: {
+            proposal: 'Witness from the MCP tool',
+            telemetryWindow: 'window-mcp-1',
+            evaluatedAtMs: Date.now() - 1000,
+            dryRun: true,
+          },
+        },
+      }),
+    })
+    expect(res.status).toBe(200)
+    const rpc = await res.json() as { result?: { content?: Array<{ text?: string }> } }
+    const text = JSON.parse(rpc.result?.content?.[0]?.text ?? '{}') as WitnessBody
+    expect(text.success).toBe(true)
+    expect(text.receipt?.solarStabilityBand).toBe('QUIET')
+    expect(text.receipt?.trust?.disclosure).toBe(WITNESS_TRUST_DISCLOSURE)
+  })
+})

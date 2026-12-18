@@ -95,6 +95,14 @@ import {
   type ExactPayment,
 } from './lib/x402Exact.js'
 import { claimPaidUnfulfilled, readPaidUnfulfilled, reopenPaidUnfulfilled, seedPaidUnfulfilled } from './lib/paidUnfulfilled.js'
+import { createWitnessRouter } from './lib/witnessHttp.js'
+import {
+  createWitness,
+  recordWitnessEntry,
+  WitnessInputError,
+  WitnessSigningUnavailable,
+  WitnessTelemetryUnavailable,
+} from './lib/witnessSolar.js'
 import { VORTEX_TOKEN_ADDRESS, VORTEX_TREASURY, getChainExecutor, isMintNotSent, onChainMintId, type RegistryContainer } from './lib/chainPort.js'
 import { vortexMintKey, vortexRegisteredKey, containersKey, mintBacklogKey, mintBacklogDeadKey, mintBacklogLockKey, mintPendingKey, mintPresendKey, mintSendPrefix, tokenImageKeyBase } from './lib/chainAddresses.js'
 
@@ -1030,6 +1038,18 @@ Converts a governance output (from either \`evaluate_governance\` or \`govern_wi
 
 ## HTTP Endpoints (non-tool)
 
+### 21. witness_with_solar
+
+Witness, not judge. Binds \`sha256(canonical_action)\` to one NOAA telemetry window and returns a detached Ed25519 signature. The solar-stability band (\`QUIET\`, \`MODERATE\`, \`ACTIVE\`, \`STORM\`) is computed only from Kp, GOES X-ray flare class/flux, proton flux, and IMF Bz.
+
+Telemetry is an operator-attested TLS observation of NOAA SWPC. NOAA SWPC feeds are unsigned TLS. The receipt does not claim safety authority.
+
+- **Inputs**: \`proposal\` or \`structuredProposal\`, optional \`telemetryWindow\`, \`evaluatedAtMs\`, \`persistToChain\`, \`x402Payment\`
+- **Outputs**: \`receipt\`, \`signature\`, \`keyId\`, \`solarStabilityBand\`, \`solarProvenance.snapshotHash\`
+- **Keys**: \`GET /.well-known/witness-keys.json\`
+- **Check**: \`POST /verify\` with \`{ receipt, signature }\`
+- **Log**: \`GET /witness_history\` (separate from \`/history\`)
+
 ### /public_feed (GET)
 Returns the most recent proposals shared publicly via \`govern_with_solar\` (up to 50 entries).
 - **Method**: GET
@@ -1098,6 +1118,7 @@ All govern_with_solar responses include:
 // ===== MCP Server =====
 const app = new Hono()
 app.use('/*', cors())
+app.route('/', createWitnessRouter())
 
 
 function ok(c: Context, data: Record<string, unknown>) {
@@ -1420,10 +1441,10 @@ app.get('/', (c: Context) => {
   return c.json({
     name: 'blurrn-mcp',
     version: '4.8.3',
-    tools: 20,
+    tools: 21,
     endpoints: {
-      GET: ['/', '/health', '/docs', '/.well-known/agent-card.json', '/.well-known/x402', '/.well-known/agent.json', '/list_isotopes', '/compute_tdf', '/compute_tptt', '/black_hole_sequence', '/validate_tlm', '/harmonic_oscillator', '/get_docs', '/explain_term', '/explain_governance_output', '/public_feed'],
-      POST: ['/', '/emit_isotopic_signal', '/cross_correlate', '/compute_tdf', '/list_isotopes', '/triangulate_signals', '/fuse_symbiotic', '/optimize_cascade', '/get_phase_coherence', '/compute_tptt', '/black_hole_sequence', '/kuramoto_sync', '/wave_function', '/harmonic_oscillator', '/validate_tlm', '/governance', '/govern_with_solar', '/call_connected_tool', '/get_docs', '/explain_term', '/explain_governance_output'],
+      GET: ['/', '/health', '/docs', '/.well-known/agent-card.json', '/.well-known/x402', '/.well-known/agent.json', '/.well-known/witness-keys.json', '/list_isotopes', '/compute_tdf', '/compute_tptt', '/black_hole_sequence', '/validate_tlm', '/harmonic_oscillator', '/get_docs', '/explain_term', '/explain_governance_output', '/public_feed', '/witness_with_solar', '/witness_history'],
+      POST: ['/', '/emit_isotopic_signal', '/cross_correlate', '/compute_tdf', '/list_isotopes', '/triangulate_signals', '/fuse_symbiotic', '/optimize_cascade', '/get_phase_coherence', '/compute_tptt', '/black_hole_sequence', '/kuramoto_sync', '/wave_function', '/harmonic_oscillator', '/validate_tlm', '/governance', '/govern_with_solar', '/witness_with_solar', '/verify', '/call_connected_tool', '/get_docs', '/explain_term', '/explain_governance_output'],
     },
   })
 })
@@ -1452,7 +1473,7 @@ app.get('/health', (c: Context) => {
     status: 'ok',
     name: 'blurrn-mcp',
     version: '4.8.3',
-    tools: 20,
+    tools: 21,
     storedSignals: signalStore.size,
     commit,
     embedder: sentenceEmbedder(),
@@ -1506,6 +1527,12 @@ app.get('/.well-known/agent-card.json', (c: Context) => {
         tags: ['mcp', 'governance'],
       },
       {
+        id: 'witness_with_solar',
+        name: 'witness_with_solar',
+        description: `POST ${HAMMER}/witness_with_solar`,
+        tags: ['mcp', 'witness'],
+      },
+      {
         id: 'hangar',
         name: 'hangar',
         description: `Shops: ${HANGAR}/v1/catalog — unpaid GET 402 to ping`,
@@ -1538,6 +1565,7 @@ app.get('/.well-known/agent.json', (c: Context) => {
     endpoints: {
       mcp: `${HAMMER}/`,
       govern: `${HAMMER}/govern_with_solar`,
+      witness: `${HAMMER}/witness_with_solar`,
       health: `${HAMMER}/health`,
       catalog: `${HANGAR}/v1/catalog`,
     },
@@ -1703,6 +1731,24 @@ const TOOL_DEFINITIONS = [
     name: 'govern_with_solar',
     description: 'Enhanced governance with real-time solar context from NOAA GOES. Uses the Solar Isotopic Hammer (bag-of-words XOR + Gaussian similarity) for per-proposal resonance scoring. Optionally accepts spectralQuality from NeuralFusion as a 5th resonance dimension. Accepts a raw proposal string OR a structuredDerivativeProposal object (with summary field). persistToChain writes a non-REJECT verdict and returns temporalContainer.containerId. That requires the operator Bearer key or an x402 exact 0.01 USDC payment on Base (PAYMENT-SIGNATURE header or x402Payment).',
     inputSchema: { type: 'object', properties: { proposal: { type: 'string', minLength: 10, description: 'Governance proposal text (alternative to structuredProposal)' }, structuredProposal: { type: 'object', description: 'Structured derivative proposal with summary, intent, stateDelta (alternative to proposal string)' }, baseVoteWeight: { type: 'number', default: 1.0, description: 'Base vote weight (0.5-1.5)' }, sharePublicly: { type: 'boolean', default: false, description: 'If true, adds this proposal to the public feed (GET /public_feed)' }, persistToChain: { type: 'boolean', default: false, description: 'When true, persist a non-REJECT verdict and return temporalContainer.containerId. Requires the operator Bearer key or an x402 exact USDC payment on Base (0.01 USDC).' }, x402Payment: { type: 'string', description: 'Base64 x402 v2 PAYMENT-SIGNATURE payload for persistToChain. Exact scheme, eip155:8453, Base USDC, 10000 atomic units (0.01 USDC) to the vortex treasury. Same credential as the PAYMENT-SIGNATURE header.' }, paymentId: { type: 'string', description: 'EIP-3009 nonce of a server-side paid-unfulfilled record. Resume requires this, payer, and the same proposal. A settle tx hash is not a credential.' }, payer: { type: 'string', description: 'Payer (from) bound to that paid-unfulfilled record.' }, spectralQuality: { type: 'number', description: 'Optional NeuralFusion spectral quality (0-1). When provided, used as 5th resonance dimension at 10% weight. Weights rebalance to 0.18/0.18/0.27/0.27/0.10. When absent, 4D formula 0.20/0.20/0.30/0.30 applies.' }, timestamp: { type: 'number', description: 'Evaluation time in ms. Defaults to now, is returned as evaluatedAt, and is the clock mixed into the 7D TDF nonce. The same timestamp reproduces the verdict.' }, dryRun: { type: 'boolean', default: false, description: 'When true, skip the Redis history write. GOVERN_REDIS_WRITE=0 skips that write for every caller. persistToChain is unchanged.' } }, required: [] },
+  },
+  {
+    name: 'witness_with_solar',
+    description: 'Witness a canonical action against a NOAA GOES telemetry window. Signs an Ed25519 detached receipt binding sha256(canonical_action), the telemetry window, and the solar snapshot. The solar-stability band (QUIET, MODERATE, ACTIVE, STORM) comes only from Kp, GOES X-ray flare class/flux, proton flux, and IMF Bz. Telemetry is an operator-attested TLS observation of unsigned NOAA SWPC feeds. persistToChain records the receipt for 0.01 USDC (operator key or x402 exact payment) and is not gated by a solar band.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        proposal: { type: 'string', description: 'Action or proposal text (alternative to structuredProposal)' },
+        structuredProposal: { type: 'object', description: 'Structured action with summary, intent, and source' },
+        telemetryWindow: { type: 'string', description: 'Telemetry window id. Same window freezes one physical snapshot.' },
+        evaluatedAtMs: { type: 'number', description: 'Evaluation time in ms. Defaults to now and is bound into the receipt.' },
+        timestamp: { type: 'number', description: 'Alias of evaluatedAtMs.' },
+        persistToChain: { type: 'boolean', default: false, description: 'Record a paid witness entry. Operator Bearer key or x402 exact 0.01 USDC on Base. Not gated by a solar band.' },
+        x402Payment: { type: 'string', description: 'Base64 x402 v2 PAYMENT-SIGNATURE payload for persistToChain.' },
+        dryRun: { type: 'boolean', default: false, description: 'Sign the receipt without writing the witness log.' },
+      },
+      required: [],
+    },
   },
   {
     name: 'call_connected_tool',
@@ -1878,6 +1924,43 @@ export const TOOL_HANDLERS: Record<string, (args: any) => any> = {
       return await dynamoSolarGovernance.enhanceGovernanceDecision(proposalText, baseVoteWeight, sharePublicly, spectralQuality, sunNeuralEmbedding, proposalSource, clock.timestampMs, recordHistory, pinnedSolarFrom(args ?? {}), sealed)
     } catch (err) {
       if (err instanceof SolarSnapshotRejected) throw new ToolInputError(err.message)
+      throw err
+    }
+  },
+  witness_with_solar: async (args: Record<string, unknown>) => {
+    if (args?.persistToChain === true) {
+      const ctx = persistHttpAuth.getStore()
+      const argPayment = typeof args.x402Payment === 'string' ? args.x402Payment : undefined
+      const payment = ctx?.payment ?? argPayment
+      const headers: Record<string, string> = { 'content-type': 'application/json' }
+      if (ctx?.authorization) headers.authorization = ctx.authorization
+      if (payment) headers['payment-signature'] = payment
+      const forwarded: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(args)) {
+        if (key !== 'x402Payment') forwarded[key] = value
+      }
+      const res = await app.request('/witness_with_solar', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(forwarded),
+      })
+      const payload: unknown = await res.json()
+      if (res.status !== 200) {
+        const error = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
+          ? payload.error
+          : 'Witness request failed'
+        return { success: false, error, status: res.status }
+      }
+      return payload
+    }
+    try {
+      const result = await createWitness(args ?? {})
+      if (args?.dryRun !== true) await recordWitnessEntry(result, false)
+      return { success: true, ...result }
+    } catch (err) {
+      if (err instanceof WitnessInputError || err instanceof WitnessSigningUnavailable || err instanceof WitnessTelemetryUnavailable) {
+        return { success: false, error: err.message }
+      }
       throw err
     }
   },
