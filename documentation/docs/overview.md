@@ -60,13 +60,23 @@ The temporal document is a new primitive. Multiple use cases derive from it:
 
 ## Quick Start
 
+`POST /witness_with_solar` is the primary solar endpoint: a non-gating Ed25519 witness of an action and a NOAA window. Keys are `GET /.well-known/witness-keys.json`. Check a receipt with `POST /verify`. `POST /govern_with_solar` remains live and is deprecated.
+
+```bash
+curl -X POST https://mcp-production-80e2.up.railway.app/witness_with_solar \
+  -H "Content-Type: application/json" \
+  -d '{"proposal": "Deploy model v3 to 10% of traffic"}'
+```
+
+The legacy verdict endpoint is still available:
+
 ```bash
 curl -X POST https://mcp-production-80e2.up.railway.app/govern_with_solar \
   -H "Content-Type: application/json" \
   -d '{"proposal": "Deploy model v3 to 10% of traffic", "sharePublicly": true}'
 ```
 
-Response:
+Legacy `govern_with_solar` response:
 
 ```json
 {

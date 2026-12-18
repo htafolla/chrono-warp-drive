@@ -34,6 +34,8 @@ Hover over any chip for a description.
 
 ## From curl
 
+`POST /witness_with_solar` is the primary non-gating Ed25519 witness API. Read `GET /.well-known/witness-keys.json` and check receipts with `POST /verify`. The curl below is the deprecated legacy verdict endpoint, `POST /govern_with_solar`, which remains live for existing callers.
+
 ```bash
 curl -X POST https://mcp-production-80e2.up.railway.app/govern_with_solar \
   -H "Content-Type: application/json" \

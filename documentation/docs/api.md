@@ -10,7 +10,37 @@ sidebar_position: 4
 
 Evaluation is open. `persistToChain` requires the operator key or an x402 exact USDC payment on Base. All requests and responses are JSON.
 
+`POST /witness_with_solar` is the primary solar endpoint. `POST /govern_with_solar` remains live and is deprecated.
+
+## POST /witness_with_solar
+
+Witness, not judge. Binds `sha256(canonical_action)` to one NOAA telemetry window and returns a detached Ed25519 signature. The solar-stability band (`QUIET`, `MODERATE`, `ACTIVE`, `STORM`) is physical and advisory. This endpoint does not issue a safety verdict and does not gate persistence on one.
+
+### Request
+
+```json
+{
+  "proposal": "Hold the flare window open",
+  "evaluatedAtMs": 1765732800000
+}
+```
+
+`action` is an alias of `proposal`. `structuredProposal` is canonicalized before hashing. `telemetryWindow`, when sent, must match the server-derived NOAA window. The server does not adopt a caller-supplied window id.
+
+### Companion routes
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/.well-known/witness-keys.json` | Ed25519 signing keys (JWKS) |
+| POST | `/verify` | Check `{ receipt, signature }` |
+| GET | `/witness_history` | Witness log, separate from `/history` |
+| GET | `/.well-known/x402` | Payment discovery. `resource` is `POST /witness_with_solar` |
+
+`persistToChain: true` records a paid witness entry for 0.01 USDC (operator bearer or x402 exact USDC on Base). It is not gated by the solar-stability band. `dryRun: true` signs the receipt and skips the witness log. Sending both `persistToChain` and `dryRun` is HTTP 400 before settlement.
+
 ## POST /govern_with_solar
+
+**Deprecated — use `POST /witness_with_solar`.** This endpoint stays live and backward-compatible. Successful and error responses include `Deprecation: true` and `Link: </witness_with_solar>; rel="successor-version"`.
 
 Submit a proposal for solar-resonance evaluation.
 
@@ -262,7 +292,10 @@ Response:
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/govern_with_solar` | Submit proposal for solar-resonance evaluation |
+| POST | `/witness_with_solar` | Primary non-gating Ed25519 witness |
+| GET | `/.well-known/witness-keys.json` | Witness signing keys |
+| POST | `/verify` | Check a witness receipt |
+| POST | `/govern_with_solar` | Deprecated legacy solar-resonance verdict. Still live |
 | GET | `/public_feed` | Public proposals feed |
 | GET | `/history` | Full query history with complete response data |
 | GET | `/health` | Server health check |

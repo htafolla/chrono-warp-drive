@@ -37,7 +37,19 @@ Analyze a proposal and return a verdict (PASS / NEEDS_REVISION / FAIL) with reso
 }
 ```
 
-### `govern_with_solar`
+### `witness_with_solar` (primary)
+
+Non-gating Ed25519 witness of a canonical action against one NOAA telemetry window. This is the solar endpoint to use. It does not issue a PASS / NEEDS_REVISION / REJECT verdict.
+
+- `POST /witness_with_solar`
+- Keys: `GET /.well-known/witness-keys.json`
+- Check: `POST /verify` with `{ receipt, signature }`
+- `persistToChain` records the receipt for 0.01 USDC and is not gated by a solar band
+
+### `govern_with_solar` (deprecated)
+
+**Deprecated — use `witness_with_solar`.** The tool and `POST /govern_with_solar` stay live. Schema and verdict behavior are unchanged. The MCP description is marked `[DEPRECATED — use witness_with_solar]`. HTTP responses send `Deprecation: true` and `Link: </witness_with_solar>; rel="successor-version"`.
+
 Same as `governance`, but includes solar activity modulation (TDF, Kp index, x-ray flux) for solar-aware verdicts.
 
 **Simple (string proposal, implicitly human):**

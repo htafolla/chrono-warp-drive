@@ -11,4 +11,4 @@ Submit a proposal to Dynamo for a governance verdict. Dynamo analyzes the propos
 
 **Example:** `/dynamo:govern Should we deploy to production?`
 
-**Tool invoked:** `governance` (or `govern_with_solar` for solar-modulated verdicts)
+**Tool invoked:** `governance` for a verdict. For a solar record, prefer `witness_with_solar` (non-gating Ed25519 witness). `govern_with_solar` remains live and is deprecated.
